@@ -52,7 +52,7 @@ label.f{display:block;font-size:13px;color:var(--ink2);margin:10px 0 5px}
 .swatches{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .sw{width:38px;height:38px;border-radius:11px;border:2px solid #ddd;cursor:pointer;padding:0;min-height:38px;background:#fff}
 .sw[aria-pressed=true]{border-color:#111;box-shadow:0 0 0 2px #fff inset}
-.stats{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-top:10px}
 .stat{flex:1 1 92px;background:#faf7f5;border-radius:12px;padding:9px}
 .stat b{display:block;font-size:16px}
 .stat span{font-size:11.5px;color:var(--ink2)}
@@ -116,7 +116,9 @@ table.areas input{width:60px;padding:5px;font-size:13px;text-align:center;border
 .stepbar{position:sticky;top:0;z-index:20;background:var(--card);border-radius:999px;padding:8px 14px;margin:8px 0 2px;display:flex;gap:8px;align-items:center;font-size:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .stepbar b{font-size:12px}
 .stepbar span{color:var(--ink2)}
-.stat b,.stat span,[data-num]{direction:ltr;unicode-bidi:isolate;display:inline-block}
+.stat b,.stat span,[data-num]{direction:ltr;unicode-bidi:isolate}
+.stat b{display:block;white-space:nowrap;font-size:15px}
+.stat span{display:block;white-space:nowrap}
 .stat b{padding-inline-end:3px}
 @media (max-width:420px){
   .stats{grid-template-columns:1fr 1fr}
@@ -345,6 +347,9 @@ table.areas input{width:60px;padding:5px;font-size:13px;text-align:center;border
       </div>
     </div>
     <button class="ghost small" id="btnQuad" style="margin-top:8px">حدد أركان منطقة الطباعة</button>
+    <label class="check" style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink2);margin-top:8px">
+      <input type="checkbox" id="mockStretch"> امدد التصميم على الأركان بالكامل (هياخد شكل الأركان مش نسبته)
+    </label>
     <label class="f">أو ارفع صورة الموك اب بتاعتك</label>
     <button class="ghost small" id="btnMockUpload">ارفع صورة موديل/هودي</button>
     <input type="file" id="mockFile" accept="image/*">
@@ -384,6 +389,475 @@ const document = {
   getElementById() { return null; },
   body: null,
 };
+
+/* ===== src_engine.js ===== */
+const DTFX_clamp = (v,a,b)=> v<a?a:(v>b?b:v);
+
+function DTFX_gaussKernel(sigma){
+  const r = Math.max(1, Math.ceil(sigma*3));
+  const k = new Float32Array(2*r+1); let s=0;
+  for(let i=-r;i<=r;i++){ const v=Math.exp(-(i*i)/(2*sigma*sigma)); k[i+r]=v; s+=v; }
+  for(let i=0;i<k.length;i++) k[i]/=s;
+  return {k, r};
+}
+function DTFX_blur1D(src, W, H, sigma, horizontal){
+  const {k,r}=DTFX_gaussKernel(sigma);
+  const out=new Float32Array(W*H);
+  if(horizontal){
+    for(let y=0;y<H;y++){ const row=y*W;
+      for(let x=0;x<W;x++){ let acc=0;
+        for(let i=-r;i<=r;i++){ const xx=DTFX_clamp(x+i,0,W-1); acc+=src[row+xx]*k[i+r]; }
+        out[row+x]=acc; } }
+  } else {
+    for(let y=0;y<H;y++){ const row=y*W;
+      for(let x=0;x<W;x++){ let acc=0;
+        for(let i=-r;i<=r;i++){ const yy=DTFX_clamp(y+i,0,H-1); acc+=src[yy*W+x]*k[i+r]; }
+        out[row+x]=acc; } }
+  }
+  return out;
+}
+function DTFX_blur(src,W,H,sigma){ return DTFX_blur1D(DTFX_blur1D(src,W,H,sigma,true),W,H,sigma,false); }
+
+// Coarse-grid normalized convolution: estimates a smooth field over the whole image
+// using only the "good" pixels, then bilinear-upsamples. ~20x faster than full-res.
+function DTFX_fieldEstimate(vals, weights, W, H, block){
+  const bw=Math.ceil(W/block), bh=Math.ceil(H/block);
+  const num=[new Float32Array(bw*bh),new Float32Array(bw*bh),new Float32Array(bw*bh)];
+  const den=new Float32Array(bw*bh);
+  for(let y=0;y<H;y++){ const by=(y/block)|0;
+    for(let x=0;x<W;x++){ const bx=(x/block)|0, bi=by*bw+bx, i=y*W+x, w=weights[i];
+      den[bi]+=w;
+      for(let c=0;c<3;c++) num[c][bi]+=vals[c][i]*w; } }
+  const sigma=Math.max(1.2, (0.06*Math.max(W,H))/block);
+  const denS=DTFX_blur(den,bw,bh,sigma);
+  const numS=num.map(a=>DTFX_blur(a,bw,bh,sigma));
+  const out=[new Float32Array(W*H),new Float32Array(W*H),new Float32Array(W*H)];
+  for(let y=0;y<H;y++){ const fy=(y/block)-0.5, y0=Math.floor(fy), ty=fy-y0;
+    const ya=DTFX_clamp(y0,0,bh-1), yb=DTFX_clamp(y0+1,0,bh-1);
+    for(let x=0;x<W;x++){ const fx=(x/block)-0.5, x0=Math.floor(fx), tx=fx-x0;
+      const xa=DTFX_clamp(x0,0,bw-1), xb=DTFX_clamp(x0+1,0,bw-1);
+      const i00=ya*bw+xa,i10=ya*bw+xb,i01=yb*bw+xa,i11=yb*bw+xb;
+      const w00=(1-tx)*(1-ty),w10=tx*(1-ty),w01=(1-tx)*ty,w11=tx*ty;
+      const d=denS[i00]*w00+denS[i10]*w10+denS[i01]*w01+denS[i11]*w11;
+      const idx=y*W+x;
+      for(let c=0;c<3;c++){
+        const n=numS[c][i00]*w00+numS[c][i10]*w10+numS[c][i01]*w01+numS[c][i11]*w11;
+        out[c][idx]= n/Math.max(d,1e-4);
+      } } }
+  return out;
+}
+
+function DTFX_kmeans(px, k, seeds, iters){
+  // px: array of [r,g,b]
+  const cent=seeds.slice(0,k).map(s=>s.slice());
+  const n=px.length;
+  const lab=new Uint8Array(n);
+  for(let it=0;it<iters;it++){
+    const sum=Array.from({length:k},()=>[0,0,0,0]);
+    for(let i=0;i<n;i++){
+      const p=px[i]; let best=0,bd=1e9;
+      for(let c=0;c<k;c++){ const q=cent[c];
+        const d=(p[0]-q[0])**2+(p[1]-q[1])**2+(p[2]-q[2])**2;
+        if(d<bd){bd=d;best=c;} }
+      lab[i]=best; const s=sum[best]; s[0]+=p[0]; s[1]+=p[1]; s[2]+=p[2]; s[3]++;
+    }
+    for(let c=0;c<k;c++) if(sum[c][3]>0){
+      cent[c][0]=sum[c][0]/sum[c][3]; cent[c][1]=sum[c][1]/sum[c][3]; cent[c][2]=sum[c][2]/sum[c][3];
+    }
+  }
+  return {cent,lab};
+}
+
+function DTFX_erodeOnce(mask,W,H){
+  const out=new Uint8Array(W*H);
+  for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){
+    const i=y*W+x;
+    out[i]= (mask[i]&&mask[i-1]&&mask[i+1]&&mask[i-W]&&mask[i+W])?1:0;
+  }
+  return out;
+}
+function DTFX_erode(mask,W,H,n){ let m=mask; for(let i=0;i<n;i++) m=DTFX_erodeOnce(m,W,H); return m; }
+
+// Marching squares on a binary mask -> closed polygons on the pixel grid.
+function DTFX_contours(mask,W,H,minLen){
+  const segs=[]; // [x1,y1,x2,y2] in doubled coords
+  const g=(x,y)=> (x<0||y<0||x>=W||y>=H)?0:mask[y*W+x];
+  for(let y=-1;y<H;y++) for(let x=-1;x<W;x++){
+    const tl=g(x,y), tr=g(x+1,y), br=g(x+1,y+1), bl=g(x,y+1);
+    const idx=tl|(tr<<1)|(br<<2)|(bl<<3);
+    if(idx===0||idx===15) continue;
+    const T=[2*x+1,2*y], R=[2*x+2,2*y+1], B=[2*x+1,2*y+2], L=[2*x,2*y+1];
+    const push=(a,b)=>segs.push([a[0],a[1],b[0],b[1]]);
+    switch(idx){
+      case 1: case 14: push(L,T); break;
+      case 2: case 13: push(T,R); break;
+      case 3: case 12: push(L,R); break;
+      case 4: case 11: push(R,B); break;
+      case 6: case 9:  push(T,B); break;
+      case 7: case 8:  push(L,B); break;
+      case 5: push(L,T); push(R,B); break;
+      case 10: push(T,R); push(B,L); break;
+    }
+  }
+  // stitch
+  const key=(x,y)=> x+','+y;
+  const map=new Map();
+  segs.forEach((s,i)=>{
+    const k1=key(s[0],s[1]), k2=key(s[2],s[3]);
+    if(!map.has(k1)) map.set(k1,[]); map.get(k1).push(i);
+    if(!map.has(k2)) map.set(k2,[]); map.get(k2).push(i);
+  });
+  const used=new Uint8Array(segs.length);
+  const polys=[];
+  for(let i=0;i<segs.length;i++){
+    if(used[i]) continue;
+    const s=segs[i]; used[i]=1;
+    const poly=[[s[0],s[1]],[s[2],s[3]]];
+    let cx=s[2], cy=s[3];
+    for(let guard=0;guard<segs.length+5;guard++){
+      const cand=map.get(key(cx,cy))||[];
+      let next=-1;
+      for(const j of cand){ if(!used[j]){ next=j; break; } }
+      if(next<0) break;
+      used[next]=1;
+      const t=segs[next];
+      const nx = (t[0]===cx&&t[1]===cy)? t[2] : t[0];
+      const ny = (t[0]===cx&&t[1]===cy)? t[3] : t[1];
+      cx=nx; cy=ny;
+      poly.push([cx,cy]);
+      if(cx===poly[0][0]&&cy===poly[0][1]) break;
+    }
+    if(poly.length>=minLen) polys.push(poly);
+  }
+  return polys;
+}
+
+function DTFX_dp(points, eps){
+  if(points.length<3) return points;
+  const out=[points[0]];
+  const stack=[[0,points.length-1]];
+  const keep=new Uint8Array(points.length); keep[0]=1; keep[points.length-1]=1;
+  while(stack.length){
+    const [a,b]=stack.pop();
+    if(b-a<2) continue;
+    const [x1,y1]=points[a],[x2,y2]=points[b];
+    const dx=x2-x1, dy=y2-y1, len=Math.hypot(dx,dy)||1e-9;
+    let best=-1, bd=eps;
+    for(let i=a+1;i<b;i++){
+      const [px,py]=points[i];
+      const d=Math.abs(dy*px-dx*py+x2*y1-y2*x1)/len;
+      if(d>bd){bd=d;best=i;}
+    }
+    if(best>0){ keep[best]=1; stack.push([a,best],[best,b]); }
+  }
+  for(let i=1;i<points.length-1;i++) if(keep[i]) out.push(points[i]);
+  out.push(points[points.length-1]);
+  return out;
+}
+
+
+function DTFX_smoothRing(pts, win){
+  if(win<=1||pts.length<win*2) return pts;
+  const n=pts.length, out=[];
+  for(let i=0;i<n;i++){
+    let sx=0,sy=0;
+    for(let j=-win;j<=win;j++){ const k=(i+j+n*4)%n; sx+=pts[k][0]; sy+=pts[k][1]; }
+    out.push([sx/(win*2+1), sy/(win*2+1)]);
+  }
+  return out;
+}
+function DTFX_catmullPath(pts){
+  const n=pts.length;
+  if(n<3) return '';
+  let d=`M${pts[0][0].toFixed(2)} ${pts[0][1].toFixed(2)}`;
+  for(let i=0;i<n;i++){
+    const p0=pts[(i-1+n)%n], p1=pts[i], p2=pts[(i+1)%n], p3=pts[(i+2)%n];
+    const c1x=p1[0]+(p2[0]-p0[0])/6, c1y=p1[1]+(p2[1]-p0[1])/6;
+    const c2x=p2[0]-(p3[0]-p1[0])/6, c2y=p2[1]-(p3[1]-p1[1])/6;
+    d+=`C${c1x.toFixed(2)} ${c1y.toFixed(2)} ${c2x.toFixed(2)} ${c2y.toFixed(2)} ${p2[0].toFixed(2)} ${p2[1].toFixed(2)}`;
+  }
+  return d+'Z';
+}
+
+
+// Auto "select subject": returns the ink mask (design pixels) for overlay + brush refinement.
+
+
+function DTFX_autoGarment(mx, sat, W, H){
+  const n=W*H;
+  const bright=new Uint8Array(n);
+  for(let i=0;i<n;i++) bright[i]=(mx[i]>0.55 && sat[i]<0.40)?1:0;
+  const seen=new Uint8Array(n); const stack=[]; let best=null;
+  for(let i=0;i<n;i++){
+    if(!bright[i]||seen[i]) continue;
+    stack.length=0; stack.push(i); seen[i]=1; const pix=[];
+    while(stack.length){
+      const p=stack.pop(); const px=p%W, py=(p-px)/W; pix.push(p);
+      for(const d of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nx2=px+d[0], ny2=py+d[1];
+        if(nx2<0||ny2<0||nx2>=W||ny2>=H) continue;
+        const q=ny2*W+nx2;
+        if(bright[q]&&!seen[q]){ seen[q]=1; stack.push(q); }
+      }
+    }
+    if(!best||pix.length>best.length) best=pix;
+  }
+  const g=new Uint8Array(n);
+  if(best) for(const p of best) g[p]=1;
+  const inv=new Uint8Array(n);
+  for(let i=0;i<n;i++) inv[i]=g[i]?0:1;
+  const q=[]; const vis=new Uint8Array(n);
+  for(let x=0;x<W;x++){ for(const y of [0,H-1]){ const i=y*W+x; if(inv[i]&&!vis[i]){vis[i]=1;q.push(i);} } }
+  for(let y=0;y<H;y++){ for(const x of [0,W-1]){ const i=y*W+x; if(inv[i]&&!vis[i]){vis[i]=1;q.push(i);} } }
+  while(q.length){
+    const p=q.pop(); const px=p%W, py=(p-px)/W;
+    for(const d of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx2=px+d[0], ny2=py+d[1];
+      if(nx2<0||ny2<0||nx2>=W||ny2>=H) continue;
+      const j=ny2*W+nx2;
+      if(inv[j]&&!vis[j]){ vis[j]=1; q.push(j); }
+    }
+  }
+  const out=new Uint8Array(n);
+  for(let i=0;i<n;i++) out[i]=(g[i]||!vis[i])?1:0;
+  return out;
+}
+
+function DTFX_filterToMainCluster(mask, W, H, grow, garment){
+  const n=W*H, seen=new Uint8Array(n), comps=[];
+  const stack=[];
+  for(let i=0;i<n;i++){
+    if(!mask[i]||seen[i]) continue;
+    stack.length=0; stack.push(i); seen[i]=1;
+    let minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9,cnt=0,sx=0,sy=0; const pix=[];
+    while(stack.length){
+      const p=stack.pop(); const px=p%W, py=(p-px)/W;
+      pix.push(p); cnt++; sx+=px; sy+=py;
+      if(px<minx)minx=px; if(px>maxx)maxx=px; if(py<miny)miny=py; if(py>maxy)maxy=py;
+      for(const d of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nx2=px+d[0], ny2=py+d[1];
+        if(nx2<0||ny2<0||nx2>=W||ny2>=H) continue;
+        const q=ny2*W+nx2;
+        if(mask[q]&&!seen[q]){ seen[q]=1; stack.push(q); }
+      }
+    }
+    let onGarment=0;
+    if(garment) for(const p of pix) if(garment[p]) onGarment++;
+    if(garment && onGarment/Math.max(1,cnt) < 0.70) continue;
+    comps.push({pix,cnt,cx:sx/cnt,cy:sy/cnt,minx,maxx,miny,maxy});
+  }
+  if(!comps.length) return {mask, bbox:[0,0,W-1,H-1]};
+  comps.sort((a,b)=>b.cnt-a.cnt);
+  const main=comps[0];
+  const bw=main.maxx-main.minx, bh=main.maxy-main.miny;
+  const g=grow===undefined?0.10:grow;
+  const gx0=main.minx-bw*g, gx1=main.maxx+bw*g, gy0=main.miny-bh*g, gy1=main.maxy+bh*g;
+  const out=new Uint8Array(n);
+  let minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;
+  for(const c of comps){
+    if(!(c.cx>=gx0&&c.cx<=gx1&&c.cy>=gy0&&c.cy<=gy1)) continue;
+    for(const p of c.pix) out[p]=1;
+    if(c.minx<minx)minx=c.minx; if(c.maxx>maxx)maxx=c.maxx;
+    if(c.miny<miny)miny=c.miny; if(c.maxy>maxy)maxy=c.maxy;
+  }
+  return {mask:out, bbox:[minx,miny,maxx,maxy]};
+}
+
+function DTFX_subjectMask(rgba, W, H, opts={}){
+  const n=W*H;
+  const r=new Float32Array(n), g=new Float32Array(n), b=new Float32Array(n);
+  for(let i=0;i<n;i++){ r[i]=rgba[i*4]/255; g[i]=rgba[i*4+1]/255; b[i]=rgba[i*4+2]/255; }
+  const mx=new Float32Array(n), sat=new Float32Array(n);
+  for(let i=0;i<n;i++){ const M=Math.max(r[i],g[i],b[i]), m=Math.min(r[i],g[i],b[i]);
+    mx[i]=M; sat[i]= M>0?(M-m)/M:0; }
+  const coarse=new Uint8Array(n);
+  for(let i=0;i<n;i++) coarse[i]=((sat[i]>0.25&&mx[i]>0.25)||mx[i]<0.55)?1:0;
+  const w=new Float32Array(n);
+  for(let i=0;i<n;i++) w[i]=coarse[i]?0:1;
+  const ill=DTFX_fieldEstimate([r,g,b],w,W,H,opts.block||8);
+  const fr=new Float32Array(n),fg=new Float32Array(n),fb=new Float32Array(n);
+  for(let i=0;i<n;i++){
+    fr[i]=Math.min(r[i]/Math.max(ill[0][i],1e-3),1.2);
+    fg[i]=Math.min(g[i]/Math.max(ill[1][i],1e-3),1.2);
+    fb[i]=Math.min(b[i]/Math.max(ill[2][i],1e-3),1.2);
+  }
+  const mask=new Uint8Array(n);
+  for(let i=0;i<n;i++){
+    const M=Math.max(fr[i],fg[i],fb[i]), m=Math.min(fr[i],fg[i],fb[i]);
+    const s= M>0?(M-m)/M:0;
+    mask[i]=((s>0.18&&M>0.15)||M<0.55)?1:0;
+  }
+  const sm=new Float32Array(n);
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    let acc=0,cnt=0;
+    for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){
+      const yy=y+dy,xx=x+dx; if(yy<0||xx<0||yy>=H||xx>=W) continue; acc+=mask[yy*W+xx]; cnt++;
+    }
+    sm[y*W+x]=acc/cnt;
+  }
+  for(let i=0;i<n;i++) mask[i]= sm[i]>0.4?1:0;
+  const seen=new Uint8Array(n), stack=[];
+  for(let i=0;i<n;i++){
+    if(!mask[i]||seen[i]) continue;
+    stack.length=0; stack.push(i); seen[i]=1; const comp=[i];
+    while(stack.length){
+      const p=stack.pop(); const px=p%W, py=(p-px)/W;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nx2=px+dx, ny2=py+dy; if(nx2<0||ny2<0||nx2>=W||ny2>=H) continue;
+        const q=ny2*W+nx2;
+        if(mask[q]&&!seen[q]){ seen[q]=1; stack.push(q); comp.push(q); }
+      }
+    }
+    if(comp.length<6) for(const p of comp) mask[p]=0;
+  }
+  const garment = opts.garment || DTFX_autoGarment(mx, sat, W, H);
+  for(let i=0;i<n;i++) if(!garment[i]) mask[i]=0;
+  const kept=DTFX_filterToMainCluster(mask, W, H, opts.grow, garment);
+  return {mask:kept.mask, w:W, h:H, bbox:kept.bbox, garment};
+}
+
+function DTFX_extract(rgba, W, H, opts={}){
+  const t0=Date.now(); const T={};
+  const n=W*H;
+  const r=new Float32Array(n), g=new Float32Array(n), b=new Float32Array(n);
+  for(let i=0;i<n;i++){ r[i]=rgba[i*4]/255; g[i]=rgba[i*4+1]/255; b[i]=rgba[i*4+2]/255; }
+  const mx=new Float32Array(n), sat=new Float32Array(n);
+  for(let i=0;i<n;i++){ const M=Math.max(r[i],g[i],b[i]), m=Math.min(r[i],g[i],b[i]);
+    mx[i]=M; sat[i]= M>0? (M-m)/M : 0; }
+
+  // 1) coarse ink mask
+  const coarse=new Uint8Array(n);
+  for(let i=0;i<n;i++) coarse[i]= ((sat[i]>0.25&&mx[i]>0.25)||mx[i]<0.55)?1:0;
+  T.coarse=Date.now()-t0;
+
+  // 2) illumination field from non-ink pixels
+  const w=new Float32Array(n);
+  for(let i=0;i<n;i++) w[i]= coarse[i]?0:1;
+  const t1=Date.now();
+  const ill=DTFX_fieldEstimate([r,g,b], w, W, H, opts.block||8);
+  T.illum=Date.now()-t1;
+
+  // 3) flatten
+  const fr=new Float32Array(n), fg=new Float32Array(n), fb=new Float32Array(n);
+  for(let i=0;i<n;i++){
+    fr[i]=Math.min(r[i]/Math.max(ill[0][i],1e-3),1.2);
+    fg[i]=Math.min(g[i]/Math.max(ill[1][i],1e-3),1.2);
+    fb[i]=Math.min(b[i]/Math.max(ill[2][i],1e-3),1.2);
+  }
+  T.flat=Date.now()-t1;
+
+  // 4) final mask on flattened image
+  const t2=Date.now();
+  let mask=new Uint8Array(n);
+  for(let i=0;i<n;i++){
+    const M=Math.max(fr[i],fg[i],fb[i]), m=Math.min(fr[i],fg[i],fb[i]);
+    const s= M>0? (M-m)/M : 0;
+    mask[i]= ((s>0.18&&M>0.15)||M<0.55)?1:0;
+  }
+  // light smooth: 3x3 box then threshold
+  const sm=new Float32Array(n);
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    let acc=0,cnt=0;
+    for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){
+      const yy=y+dy,xx=x+dx; if(yy<0||xx<0||yy>=H||xx>=W) continue;
+      acc+=mask[yy*W+xx]; cnt++;
+    }
+    sm[y*W+x]=acc/cnt;
+  }
+  for(let i=0;i<n;i++) mask[i]= sm[i]>0.4?1:0;
+  // drop tiny islands (<6 px)
+  const seen=new Uint8Array(n); const stack=[];
+  for(let i=0;i<n;i++){
+    if(!mask[i]||seen[i]) continue;
+    stack.length=0; stack.push(i); seen[i]=1; const comp=[i];
+    while(stack.length){
+      const p=stack.pop(); const px=p%W, py=(p-px)/W;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nx2=px+dx, ny2=py+dy; if(nx2<0||ny2<0||nx2>=W||ny2>=H) continue;
+        const q=ny2*W+nx2;
+        if(mask[q]&&!seen[q]){ seen[q]=1; stack.push(q); comp.push(q); }
+      }
+    }
+    if(comp.length<6) for(const p of comp) mask[p]=0;
+  }
+  let autoBBox=null;
+  if(opts.mask){ for(let i=0;i<n;i++) mask[i]=opts.mask[i]?1:0; }
+  else {
+    const garment = opts.garment || DTFX_autoGarment(mx, sat, W, H);
+    for(let i=0;i<n;i++) if(!garment[i]) mask[i]=0;
+    const kept=DTFX_filterToMainCluster(mask,W,H,opts.grow,garment); mask=kept.mask; autoBBox=kept.bbox;
+  }
+  T.mask=Date.now()-t2;
+
+  // 5) k-means k=3 on masked pixels
+  const t3=Date.now();
+  const idxs=[]; for(let i=0;i<n;i++) if(mask[i]) idxs.push(i);
+  const px=idxs.map(i=>[fr[i],fg[i],fb[i]]);
+  const seeds=opts.seeds||[[0.95,0.45,0.25],[0.06,0.06,0.06],[0.98,0.85,0.80]];
+  const {cent,lab}=DTFX_kmeans(px, seeds.length, seeds, opts.iters||15);
+  T.DTFX_kmeans=Date.now()-t3;
+
+  // 6) assign + per-layer colour from eroded core (median)
+  const t4=Date.now();
+  const label=new Int8Array(n).fill(-1);
+  idxs.forEach((i,j)=>{ label[i]=lab[j]; });
+  const layers=[];
+  for(let c=0;c<seeds.length;c++){
+    const m=new Uint8Array(n);
+    for(const i of idxs) if(label[i]===c) m[i]=1;
+    const core=DTFX_erode(m,W,H,2);
+    let use=core; let cnt=0; for(let i=0;i<n;i++) cnt+=core[i];
+    if(cnt<200) use=m;
+    const cr=[],cg=[],cb=[];
+    for(let i=0;i<n;i++) if(use[i]){ cr.push(fr[i]); cg.push(fg[i]); cb.push(fb[i]); }
+    const med=a=>{ if(!a.length) return 0; a.sort((p,q)=>p-q); return a[a.length>>1]; };
+    const col=[med(cr),med(cg),med(cb)];
+    // trace on downscaled mask
+    const scale=Math.min(1, (opts.traceMax||700)/Math.max(W,H));
+    let tw=Math.max(8,Math.round(W*scale)), th=Math.max(8,Math.round(H*scale));
+    const small=new Uint8Array(tw*th);
+    for(let y=0;y<th;y++) for(let x=0;x<tw;x++){
+      const sx=Math.min(W-1,Math.floor(x/scale)), sy=Math.min(H-1,Math.floor(y/scale));
+      small[y*tw+x]=m[sy*W+sx];
+    }
+    const polys=DTFX_contours(small,tw,th,8);
+    const inv=1/scale;
+    const paths=polys.map(p=>{
+      let ring=p;
+      if(ring.length>2 && ring[0][0]===ring[ring.length-1][0] && ring[0][1]===ring[ring.length-1][1]) ring=ring.slice(0,-1);
+      if(ring.length<3) return [];
+      // rotate to the point farthest from the ring centroid so DP has a real chord
+      let cx=0,cy=0; for(const [x,y] of ring){cx+=x;cy+=y;} cx/=ring.length; cy/=ring.length;
+      let far=0,fd=-1;
+      for(let i=0;i<ring.length;i++){ const d=(ring[i][0]-cx)**2+(ring[i][1]-cy)**2; if(d>fd){fd=d;far=i;} }
+      const rot=ring.slice(far).concat(ring.slice(0,far));
+      const sm=DTFX_smoothRing(rot, opts.smoothWin===undefined?2:opts.smoothWin);
+      const simp=DTFX_dp(sm, opts.dpEps===undefined?1.1:opts.dpEps);
+      const scaled=simp.map(([x,y])=>[ (x/2)*inv, (y/2)*inv ]);
+      return scaled.length>=3? scaled : [];
+    });
+    layers.push({color:col.map(v=>DTFX_clamp(v,0,1)), paths, area:cnt});
+  }
+  T.total=Date.now()-t0;
+  return {layers, bbox:autoBBox, stats:{...T, maskFrac: idxs.length/n, px: idxs.length}};
+}
+
+function DTFX_layersToSVG(layers, W, H, opts={}){
+  const parts=[];
+  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`);
+  for(const L of layers){
+    const hex='#'+L.color.map(v=>Math.round(DTFX_clamp(v,0,1)*255).toString(16).padStart(2,'0')).join('');
+    let d='';
+    for(const p of L.paths){
+      if(p.length<3) continue;
+      d+=DTFX_catmullPath(p);
+    }
+    parts.push(`<path fill="${hex}" fill-rule="evenodd" d="${d}"/>`);
+  }
+  parts.push('</svg>');
+  return parts.join('\n');
+}
+
 
 /* ===== core.js ===== */
 /* ================= helpers ================= */
@@ -877,6 +1351,144 @@ function countAlpha(c) {
 }
 
 
+/* ===== vector.js ===== */
+/* ================= vector build (path 2) ================= */
+const VEC_WORK_MAX = 2200;   // trace at print-ish resolution, not 1200
+
+function propagateLabels(labels, data, w, h, passes) {
+  for (let p = 0; p < passes; p++) {
+    let changed = 0;
+    const next = labels.slice();
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (labels[i] >= 0) continue;
+        if (data[i * 4 + 3] < 40) continue;
+        const cnt = {};
+        let best = -1, bn = 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const l = labels[yy * w + xx];
+          if (l < 0) continue;
+          cnt[l] = (cnt[l] || 0) + 1;
+          if (cnt[l] > bn) { bn = cnt[l]; best = l; }
+        }
+        if (best >= 0) { next[i] = best; changed++; }
+      }
+    }
+    labels = next;
+    if (!changed) break;
+  }
+  return labels;
+}
+
+/* trace the cut artwork into per-colour closed paths, once per (k, smooth) */
+function buildVector(cut, k, smooth) {
+  /* a small logo traced at its own size gives stepped letters when printed,
+     so the source is raised to the tracing resolution first */
+  const maxSide = Math.max(cut.width, cut.height);
+  let work;
+  if (maxSide < VEC_WORK_MAX) {
+    const s = VEC_WORK_MAX / maxSide;
+    work = upscaleCanvas(cut, Math.round(cut.width * s), Math.round(cut.height * s), 0.25);
+  } else {
+    work = fitCanvas(cut, VEC_WORK_MAX);
+  }
+  const w = work.width, h = work.height, n = w * h;
+  const data = dataOf(work);
+  const q = quantize(data, w, h, k, 220);
+  // the soft edge pixels are still mixed with the background colour, so they get
+  // the colour of the nearest solid ink instead of forming a fringe of their own
+  const labels = propagateLabels(q.labels, data, w, h, 4);
+  q.labels = labels;
+  const layers = [];
+  for (const p of q.pal) {
+    let mask = new Uint8Array(n);
+    for (let i = 0; i < n; i++) mask[i] = (labels[i] === p.id) ? 1 : 0;
+    // 1 px of growth closes the hairline between two neighbouring colours
+    mask = morphMask(mask, w, h, 1, true);
+    if (smooth >= 1) mask = medianMask(mask, w, h, 1);
+    if (smooth >= 2) { mask = morphMask(mask, w, h, 1, false); mask = morphMask(mask, w, h, 1, true); }
+    dropIslands(mask, w, h, Math.max(4, Math.round(n * 0.00002)));
+    const polys = DTFX_contours(mask, w, h, 6);
+    const win = smooth >= 2 ? 2 : 1;
+    const eps = 0.6 + 0.35 * smooth;
+    let d = "", area = 0;
+    for (let ring of polys) {
+      if (ring.length > 2 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]) ring = ring.slice(0, -1);
+      if (ring.length < 3) continue;
+      let cx = 0, cy = 0;
+      for (const [x, y] of ring) { cx += x; cy += y; }
+      cx /= ring.length; cy /= ring.length;
+      let far = 0, fd = -1;
+      for (let i = 0; i < ring.length; i++) {
+        const dd = (ring[i][0] - cx) ** 2 + (ring[i][1] - cy) ** 2;
+        if (dd > fd) { fd = dd; far = i; }
+      }
+      const rot = ring.slice(far).concat(ring.slice(0, far));
+      const sm = DTFX_smoothRing(rot, win);
+      const simp = DTFX_dp(sm, eps);
+      const pts = simp.map(([x, y]) => [x / 2, y / 2]);
+      if (pts.length < 3) continue;
+      d += DTFX_catmullPath(pts);
+      let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+      for (const [x, y] of pts) { if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
+      area += Math.max(0, (bx1 - bx0) * (by1 - by0));
+    }
+    if (!d) continue;
+    layers.push({ id: p.id, hex: p.hex, share: p.n / q.count, d, area });
+  }
+  layers.sort((a, b) => b.area - a.area);
+  // bbox of the artwork (ink only), from the cut alpha
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (data[(y * w + x) * 4 + 3] > 12) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < x0) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }
+  const bbox = [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
+  return { w, h, bbox, layers, pal: q.pal, k };
+}
+
+/* svg for a built vector; pal lets the UI recolour / merge without re-tracing */
+function vectorSvg(V, pal, opts) {
+  opts = opts || {};
+  const [bx, by, bw, bh] = V.bbox;
+  const byId = {};
+  for (const p of (pal || V.pal)) byId[p.id] = p;
+  const parts = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bx} ${by} ${bw} ${bh}" width="${bw}" height="${bh}">`];
+  const visible = [];
+  for (const L of V.layers) {
+    const p = byId[L.id];
+    if (!p || p.on === false) continue;
+    let hex = p.hex;
+    if (p.mapTo != null && byId[p.mapTo]) hex = byId[p.mapTo].hex;
+    visible.push({ L, hex, hidden: !!(p.mapTo != null && byId[p.mapTo] && byId[p.mapTo].mapTo != null) });
+  }
+  if (opts.underbase) {
+    // a white base under everything, for dark garments
+    parts.push(`<g fill="#ffffff" stroke="#ffffff" stroke-width="2">${visible.map(v => `<path fill-rule="evenodd" d="${v.L.d}"/>`).join("")}</g>`);
+  }
+  for (const v of visible) {
+    if (v.hidden) continue;
+    parts.push(`<path fill="${v.hex}" fill-rule="evenodd" d="${v.L.d}"/>`);
+  }
+  parts.push("</svg>");
+  return parts.join("");
+}
+
+/* resolve the palette after merges: returns entries that still own a colour */
+function paletteFinal(pal) {
+  const out = [];
+  for (const p of pal) {
+    if (p.mapTo != null) continue;
+    if (p.on === false) continue;
+    out.push(p);
+  }
+  return out;
+}
+
+
 /* ===== worker.js ===== */
 /* ================= worker glue (runs off the main thread) ================= */
 /* The heavy pixel work (background cut, upscale, 300 DPI sheet + PNG encode)
@@ -952,6 +1564,24 @@ const handlers = {
     const bmp = await bmpOf(up);
     prog(100, "خلص");
     post("done", { up: bmp, w: up.width, h: up.height, ms: Math.round(performance.now() - t0) }, [bmp]);
+  },
+
+  /* ---- vector trace (path 2): the slowest thing in the app ---- */
+  async vector(m) {
+    const t0 = performance.now();
+    const src = cv(m.bmp.width, m.bmp.height);
+    ctx2(src).drawImage(m.bmp, 0, 0);
+    if (m.bmp.close) m.bmp.close();
+    prog(8, "بنجهّز التصميم للفيكتور");
+    const V = buildVector(src, m.k, m.smooth);
+    prog(90, "بنبني المسارات");
+    const total = V.pal.reduce((a, b) => a + b.n, 0) || 1;
+    const pal = V.pal.map(p => Object.assign({}, p, { share: p.n / total, mapTo: null }));
+    post("done", {
+      V: { w: V.w, h: V.h, bbox: V.bbox, layers: V.layers, k: V.k },
+      pal,
+      ms: Math.round(performance.now() - t0),
+    });
   },
 
   /* ---- one section of the 58 cm film at 300 DPI, encoded to PNG ---- */
@@ -2205,7 +2835,8 @@ async function compositePrint(g, art, box) {
   // fabric luminance, its blurred version (the light/shade of the cloth) and the detail on top of it
   const L = new Float32Array(n);
   for (let i = 0; i < n; i++) L[i] = lumOf(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
-  const Lb = boxBlurAlpha(L, rw, rh, 4);
+  /* a wide blur: only the broad folds should show through the ink, not the weave */
+  const Lb = boxBlurAlpha(L, rw, rh, Math.max(4, Math.round(rw * 0.06)));
   let sum = 0;
   for (let i = 0; i < n; i++) sum += Lb[i];
   const mean = Math.max(1, sum / n);
@@ -2234,7 +2865,7 @@ async function compositePrint(g, art, box) {
       const a00 = ad[p00 + 3] / 255, a10 = ad[p10 + 3] / 255, a01 = ad[p01 + 3] / 255, a11 = ad[p11 + 3] / 255;
       const a = ((a00 * (1 - fx) + a10 * fx) * (1 - fy) + (a01 * (1 - fx) + a11 * fx) * fy) * 0.97;
       if (a < 0.02) continue;
-      const shade = Math.max(0.52, Math.min(1.5, Math.pow(Lb[i] / mean, 1.15)));
+      const shade = Math.max(0.85, Math.min(1.12, Math.pow(Lb[i] / mean, 1.05)));
       const tex = (L[i] - Lb[i]) + grain(X, Y) * 3.4;
       const di = i * 4;
       const ink = [0, 0, 0];
@@ -2245,7 +2876,7 @@ async function compositePrint(g, art, box) {
       // white ink is opaque, so the cloth shows through it less than through a dark print
       const light = inkLum > 185;
       const sh = 1 + (shade - 1) * (light ? 0.8 : 1);
-      const texAmt = light ? 0.35 : 0.8;
+      const texAmt = light ? 0.3 : 0.25;
       /* a print has a soft shadow just inside its edge where it lifts off the cloth */
       const edgeShadow = a < 0.985 ? 0.86 + 0.14 * a : 1;
       for (let ch = 0; ch < 3; ch++) {
@@ -2510,7 +3141,7 @@ const S = {
   size: "M", place: "front",
   design: null,
   mock: { id: "model-front", color: "#381419", dx: 0, dy: 0, wCm: null },
-  mockCustom: null, mockQuad: null,
+  mockCustom: null, mockQuad: null, mockStretch: false,
   film: [],
   sheet: null,
   srcId: 0, cutSeq: 0, cutStats: null, cutMs: 0, activeStep: null,
@@ -3069,11 +3700,21 @@ function doMerge() {
 async function doVector() {
   const k = +$("kColors").value, smooth = +$("vsmooth").value;
   $("btnVector").innerHTML = `<span class="spinner"></span>بيحوّل فيكتور…`;
-  await new Promise(r => setTimeout(r, 20));
-  const V = buildVector(S.cut, k, smooth);
+  let V, pal, ms = 0;
+  if (canWorker) {
+    const bmp = await createImageBitmap(S.cut);
+    const d = await inWorker("vector", { bmp, k, smooth }, [bmp], "بيحوّل التصميم فيكتور…");
+    V = d.V; pal = d.pal; ms = d.ms;
+    busyHide();
+  } else {
+    await new Promise(r => setTimeout(r, 20));
+    V = buildVector(S.cut, k, smooth);
+    const total = V.pal.reduce((x, y) => x + y.n, 0) || 1;
+    pal = V.pal.map(p => Object.assign({}, p, { share: p.n / total, mapTo: null }));
+  }
   S.V = V;
-  S.pal = V.pal.map(p => Object.assign({}, p, { share: p.share || (p.n / (V.pal.reduce((a, b) => a + b.n, 0) || 1)), mapTo: null }));
-  S.pal.forEach(p => { p.share = p.n / (S.pal.reduce((a, b) => a + b.n, 0) || 1); });
+  S.pal = pal;
+  S.vecMs = ms;
   paletteUI();
   refreshVectorSvg();
   $("btnVector").textContent = "حوّل فيكتور تاني";
@@ -3251,7 +3892,19 @@ async function renderMock(scale) {
   g.imageSmoothingQuality = "high";
   g.drawImage(base, 0, 0, W, H);
   if (id === "custom" && S.mockQuad) {
-    const q = S.mockQuad.map(([x, y]) => [x * W, y * H]);
+    let q = S.mockQuad.map(([x, y]) => [x * W, y * H]);
+    if (!S.mockStretch) {
+      /* the four corners say where the panel is, not how the artwork stretches:
+         fit a frame of the design's own aspect inside them */
+      const cx = q.reduce((t, p) => t + p[0], 0) / 4, cy = q.reduce((t, p) => t + p[1], 0) / 4;
+      const wq = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]);
+      const hq = Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]);
+      const asp = S.design.wCm / S.design.hCm;
+      let fw = 1, fh = 1;
+      if (wq / Math.max(1, hq) > asp) fw = (hq * asp) / Math.max(1, wq);
+      else fh = wq / Math.max(1, asp * hq);
+      q = q.map(([x, y]) => [cx + (x - cx) * fw, cy + (y - cy) * fh]);
+    }
     const artW2 = Math.max(200, Math.round(Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) * 2));
     const artH2 = Math.max(200, Math.round(Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]) * 2));
     const art = S.mode === "vector" && S.svg ? await renderSvg(S.svg, artW2, artH2) : await rasterAt(artW2, artH2);
@@ -3330,6 +3983,8 @@ function bindQuad() {
     drawMock();
   });
   window.addEventListener("pointerup", () => { quadDrag = -1; });
+  const st = $("mockStretch");
+  if (st) st.onchange = () => { S.mockStretch = st.checked; drawMock(); };
   $("btnQuad").onclick = () => {
     const box = $("quadBox");
     const open = box.classList.toggle("hidden");
