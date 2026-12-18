@@ -119,6 +119,7 @@ table.areas input{width:60px;padding:5px;font-size:13px;text-align:center;border
 @media (max-width:420px){
   .stats{grid-template-columns:1fr 1fr}
   .row{flex-direction:column}
+  .row>*{flex:1 1 auto;width:100%}
   .card{padding:12px}
 }
 
@@ -130,6 +131,12 @@ table.areas input{width:60px;padding:5px;font-size:13px;text-align:center;border
 .busy-bar i{display:block;height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#2b6cb0,#2c7a6b);transition:width .18s linear}
 .busy-foot{display:flex;justify-content:space-between;margin-top:8px;font-size:12.5px;color:var(--ink2)}
 .busy-foot span[data-num]{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+
+/* crop the design out of a photo of a garment */
+.crop-wrap{position:relative;display:inline-block;max-width:100%;line-height:0;touch-action:none}
+.crop-wrap img{max-width:100%;display:block;border-radius:10px}
+.crop-rect{position:absolute;border:2px dashed #2b6cb0;background:#2b6cb022;box-shadow:0 0 0 9999px #00000055;cursor:move}
+.crop-rect i{position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid #2b6cb0;right:-9px;bottom:-9px;cursor:nwse-resize}
 </style>
 </head>
 <body>
@@ -175,8 +182,22 @@ table.areas input{width:60px;padding:5px;font-size:13px;text-align:center;border
     </div>
     <p class="hint" id="cutInfo"></p>
     <div class="row" style="margin-top:8px">
+      <button class="ghost small" id="btnCrop">اقص حوالين التصميم</button>
       <button class="ghost small" id="btnBrush">ظبط يدوي بالفرشاة</button>
       <button class="ghost small" id="btnCutReset">رجّع القص التلقائي</button>
+    </div>
+    <div id="cropBox" class="hidden" style="margin-top:10px">
+      <p class="hint">اسحب المستطيل على المنطقة اللي فيها التصميم بس (لو الصورة صورة هودي أو موديل). التصميم اللي بره المستطيل بيتشال.</p>
+      <div class="thumb" style="background:#f3eeea;padding:6px">
+        <div class="crop-wrap" id="cropWrap">
+          <img id="cropImg" alt="اختار منطقة التصميم">
+          <div class="crop-rect" id="cropRect"><i class="crop-handle" id="cropHandle"></i></div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="primary small" id="btnCropApply">اشتغل على المنطقة دي</button>
+        <button class="ghost small" id="btnCropFull">رجّع الصورة كلها</button>
+      </div>
     </div>
     <div id="brushBox" class="hidden" style="margin-top:10px">
       <div class="thumb" style="background:#f3eeea;padding:6px"><img id="brushImg" alt="تعديل يدوي"></div>
@@ -2464,7 +2485,7 @@ const S = {
   mockCustom: null,
   film: [],
   sheet: null,
-  srcId: 0, cutSeq: 0, cutStats: null, cutMs: 0,
+  srcId: 0, cutSeq: 0, cutStats: null, cutMs: 0, activeStep: null,
 };
 
 /* ================= off-main-thread work ================= */
@@ -2583,48 +2604,69 @@ const STEP_TITLE = {
 };
 function setActiveStep(id) {
   const order = STEP_ORDER.filter(x => !$(x).classList.contains("hidden"));
+  S.activeStep = id;
   for (const cid of order) {
     const card = $(cid);
     card.classList.toggle("collapsed", cid !== id);
-    const h = card.querySelector("h2");
-    if (h && !h.__toggle) {
-      h.__toggle = true;
-      h.style.cursor = "pointer";
-      h.onclick = (e) => {
-        if (e.target.closest("button,a,input,select")) return;
-        const wasOpen = !card.classList.contains("collapsed");
-        order.forEach(x => $(x).classList.add("collapsed"));
-        if (wasOpen) card.classList.remove("collapsed");
-        setProgress(cid);
-      };
-    }
+
   }
   setProgress(id);
+  labelNext();
 }
+function bindStepTitles() {
+  for (const cid of STEP_ORDER) {
+    const card = $(cid);
+    if (!card) continue;
+    const h = card.querySelector("h2");
+    if (!h || h.__toggle) continue;
+    h.__toggle = true;
+    h.style.cursor = "pointer";
+    h.onclick = (e) => {
+      if (e.target.closest("button,a,input,select")) return;
+      /* a closed card opens when its title is clicked; the open one stays open */
+      setActiveStep(cid);
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+  }
+}
+function stepOrder() { return STEP_ORDER.filter(x => !$(x).classList.contains("hidden")); }
 function setProgress(id) {
-  const order = STEP_ORDER.filter(x => !$(x).classList.contains("hidden"));
+  const order = stepOrder();
   const n = order.indexOf(id) + 1;
   const bar = $("stepBar");
   if (!bar) return;
   bar.classList.toggle("hidden", order.length < 2);
   bar.innerHTML = `<b>خطوة ${n} من ${order.length}</b><span>${STEP_TITLE[id] || ""}</span>`;
 }
+/* reveal a card without stealing the active step from the one the user is on */
+function reveal(id) {
+  const el = $(id);
+  if (el) el.classList.remove("hidden");
+  return el;
+}
 function show(id) {
-  $(id).classList.remove("hidden");
+  reveal(id);
   setActiveStep(id);
 }
 function nextCard() {
-  const ids = ["c-mode", "c-upload", "c-cut", S.mode === "vector" ? "c-vector" : "c-photo", "c-size", "c-mock", "c-film"];
-  const visible = ids.filter(id => !$(id).classList.contains("hidden"));
-  const last = visible[visible.length - 1];
-  const el = $(last);
-  el.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (!S.mode) { toast("اختار المسار الأول"); return; }
+  if (!S.cut) { toast("ارفع صورة التصميم الأول"); $("c-upload").scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  const order = stepOrder();
+  const at = order.indexOf(S.activeStep);
+  const next = order[at + 1];
+  if (!next) { toast("انت في آخر خطوة — نزّل الفيلم أو ابدأ تصميم جديد"); return; }
+  setActiveStep(next);
+  $(next).scrollIntoView({ behavior: "smooth", block: "start" });
 }
 function labelNext() {
   const b = $("btnNext");
+  if (!b) return;
   if (!S.mode) { b.textContent = "اختار مسار"; return; }
   if (!S.cut) { b.textContent = "ارفع الصورة"; return; }
-  b.textContent = "كمّل للخطوة اللي بعدها";
+  const order = stepOrder();
+  const at = order.indexOf(S.activeStep);
+  const next = order[at + 1];
+  b.textContent = next ? `التالي: ${STEP_TITLE[next]}` : "انت في آخر خطوة";
 }
 
 /* ================= mode ================= */
@@ -2755,11 +2797,94 @@ function renderCutPreview() {
   };
   const inkShare = st.ink, bgGone = st.gone, residue = st.residue;
   const weak = bgGone < 0.8 || residue > 0.10;
-  $("cutInfo").innerHTML = `التصميم المسحوب <b>${c.width} × ${c.height}</b> بكسل، ونسبة الحبر <b>${(inkShare * 100).toFixed(0)}%</b>. الخلفية اتشالت من <b style="${weak ? "color:#8b2a20" : ""}">${(bgGone * 100).toFixed(0)}%</b> من حدود الصورة.`
+  const wholePhoto = inkShare > 0.55 && !S.cropped;
+  $("cutInfo").innerHTML = (wholePhoto
+    ? `<span style="color:#8b2a20"><b>ده مش تصميم — ده الصورة كلها.</b> نسبة الحبر ${(inkShare * 100).toFixed(0)}% من الصورة، يعني اللي فاضل بعد القص هو الهدوم/الشخص مش الرسمة. اضغط «اقص حوالين التصميم» وحدد المنطقة اللي فيها الرسمة بس.</span>`
+    : `التصميم المسحوب <b>${c.width} × ${c.height}</b> بكسل، ونسبة الحبر <b>${(inkShare * 100).toFixed(0)}%</b>. الخلفية اتشالت من <b style="${weak ? "color:#8b2a20" : ""}">${(bgGone * 100).toFixed(0)}%</b> من حدود الصورة.`)
     + (weak
       ? `<br><span style="color:#8b2a20">لسه فاضل خلفية جوه التصميم: <b>${(residue * 100).toFixed(0)}%</b> من المساحة لونها قريب من خلفية الصورة${bgGone < 0.8 ? `، و${(100 - bgGone * 100).toFixed(0)}% من الحدود لسه مغطّى` : ""}. زوّد «حساسية القص» أو استخدم فرشاة «امسح» على الأجزاء اللي فضلت، وإلا هتطبع مع التصميم.</span>`
       : ` شوفه على الأبيض والأسود فوق — لو فيه حتة زيادة أو ناقصة، استخدم الفرشاة.`)
     + (S.cutMs && canWorker ? `<br><span style="color:var(--ink2)">الحساب اتعمل في الخلفية في ${(S.cutMs / 1000).toFixed(1)} ثانية، والصفحة فضلت شغالة.</span>` : "");
+}
+
+/* ================= crop the design out of a photo ================= */
+/* a product photo (a hoodie on a model) is not a design: the cut would keep the
+   whole person. This rectangle says which part is the artwork. */
+function openCrop() {
+  if (!S.src) return;
+  if (!S.crop) S.crop = { x0: 0.18, y0: 0.22, x1: 0.82, y1: 0.78 };
+  const small = fitCanvas(S.src, 900);
+  $("cropImg").src = small.toDataURL("image/jpeg", 0.9);
+  $("cropBox").classList.remove("hidden");
+  renderCropRect();
+}
+function renderCropRect() {
+  const r = $("cropRect");
+  if (!r || !S.crop) return;
+  const c = S.crop;
+  r.style.left = (c.x0 * 100) + "%";
+  r.style.top = (c.y0 * 100) + "%";
+  r.style.width = ((c.x1 - c.x0) * 100) + "%";
+  r.style.height = ((c.y1 - c.y0) * 100) + "%";
+}
+let cropDrag = null;
+function bindCrop() {
+  const rect = $("cropRect"), handle = $("cropHandle"), wrap = $("cropWrap");
+  const frac = (e) => {
+    const b = $("cropImg").getBoundingClientRect();
+    return [Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)), Math.max(0, Math.min(1, (e.clientY - b.top) / b.height))];
+  };
+  const start = (e, kind) => {
+    e.preventDefault(); e.stopPropagation();
+    const [x, y] = frac(e);
+    cropDrag = { kind, x, y, c: Object.assign({}, S.crop) };
+  };
+  rect.addEventListener("pointerdown", (e) => { if (e.target === handle) return; start(e, "move"); });
+  handle.addEventListener("pointerdown", (e) => start(e, "size"));
+  window.addEventListener("pointermove", (e) => {
+    if (!cropDrag) return;
+    const [x, y] = frac(e);
+    const c = cropDrag.c, d = cropDrag;
+    if (d.kind === "move") {
+      const w = c.x1 - c.x0, h = c.y1 - c.y0;
+      let nx = Math.max(0, Math.min(1 - w, c.x0 + (x - d.x)));
+      let ny = Math.max(0, Math.min(1 - h, c.y0 + (y - d.y)));
+      S.crop = { x0: nx, y0: ny, x1: nx + w, y1: ny + h };
+    } else {
+      S.crop = { x0: c.x0, y0: c.y0, x1: Math.max(c.x0 + 0.04, x), y1: Math.max(c.y0 + 0.04, y) };
+    }
+    renderCropRect();
+  });
+  window.addEventListener("pointerup", () => { cropDrag = null; });
+  $("btnCropApply").onclick = () => applyCrop();
+  $("btnCropFull").onclick = () => { S.crop = { x0: 0, y0: 0, x1: 1, y1: 1 }; renderCropRect(); applyCrop(); };
+  $("btnCrop").onclick = () => {
+    const box = $("cropBox");
+    const open = box.classList.toggle("hidden");
+    if (!open) openCrop();
+  };
+}
+async function applyCrop() {
+  const c = S.crop || { x0: 0, y0: 0, x1: 1, y1: 1 };
+  const sw = S.src.width, sh = S.src.height;
+  const x = Math.round(c.x0 * sw), y = Math.round(c.y0 * sh);
+  const w = Math.max(8, Math.round((c.x1 - c.x0) * sw)), h = Math.max(8, Math.round((c.y1 - c.y0) * sh));
+  if (x === 0 && y === 0 && w >= sw - 1 && h >= sh - 1) {
+    toast("المنطقة دي هي الصورة كلها — اسحب المستطيل حوالين التصميم");
+    return;
+  }
+  const cut = cv(w, h);
+  ctx2(cut).drawImage(S.src, x, y, w, h, 0, 0, w, h);
+  S.src = cut;
+  S.cropped = true;
+  S.srcId = ++srcSeq;
+  S.srcBmpSent = false;
+  S.manualMask = null;
+  S.work = fitCanvas(cut, CUT_WORK_MAX);
+  $("cropBox").classList.add("hidden");
+  await requestCut();
+  afterCut();
+  toast(`اشتغلنا على ${w} × ${h} بكسل من الصورة`);
 }
 
 /* brush edits: 1 = force keep, 2 = force erase */
@@ -3002,7 +3127,7 @@ async function updateDesign() {
   $("sizeStats").innerHTML = `
     <div class="stat"><b>${wCm} × ${hCm} سم</b><span>مقاس الطباعة</span></div>
     <div class="stat"><b>${pxW} × ${pxH}</b><span>بكسل عند ٣٠٠ DPI</span></div>
-    <div class="stat"><b>${(wCm * hCm / 929).toFixed(1)}</b><span>قدم مربع تقريبًا</span></div>`;
+    <div class="stat"><b>${(wCm * hCm).toFixed(0)}</b><span>سم² تقريبًا</span></div>`;
   const warn = $("areaWarn"), msgs = [];
   if (press) msgs.push(`المكبس بيطبع ٤٠ × ٤٠ سم كحد أقصى، فالتصميم اتحجّم لـ<b>${wCm} × ${hCm} سم</b> من غير ما يتشوّه.`);
   if (clamped) msgs.push(`التصميم أكبر من مساحة الطباعة (${area.w} × ${area.h} سم) لمقاس ${sizeLabel(S.size)} ${PLACE_LABEL[S.place]}، فاتحجّم لـ<b>${wCm} × ${hCm} سم</b>.`);
@@ -3517,9 +3642,10 @@ function afterCut() {
   const showPhoto = S.mode === "photo";
   $("c-photo").classList.toggle("hidden", !showPhoto);
   $("c-vector").classList.toggle("hidden", showPhoto);
-  show("c-size");
-  show("c-mock");
-  show("c-film");
+  reveal("c-size");
+  reveal("c-mock");
+  reveal("c-film");
+  setActiveStep("c-cut");
   if (showPhoto) photoPanel();
   else if (!S.V) { /* wait for the convert button */ }
   updateDesign();
@@ -3540,6 +3666,8 @@ function wire() {
   $("feather").oninput = () => { S.feather = +$("feather").value; $("featherVal").textContent = S.feather.toFixed(1); recomputeCutSoon(); };
   $("innerBg").onchange = () => { S.innerBg = $("innerBg").value; requestCut(); };
   $("btnCutReset").onclick = () => { S.manualMask = null; S.tol = 28; S.innerBg = "auto"; $("tol").value = 28; $("tolVal").textContent = 28; $("innerBg").value = "auto"; requestCut(); };
+  bindCrop();
+  bindStepTitles();
   $("btnBrush").onclick = () => {
     const box = $("brushBox");
     const open = box.classList.toggle("hidden");
