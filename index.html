@@ -154,7 +154,21 @@ table.areas input{width:60px;padding:5px;font-size:13px;text-align:center;border
 .mng-item .thumb img{max-width:100%;max-height:100%;object-fit:contain}
 .mng-meta{flex:1 1 auto;min-width:0;font-size:12.5px;line-height:1.5}
 .mng-meta b{display:block;font-size:13.5px}
-.mng-ctl{grid-column:1/-1;display:flex;gap:6px;align-items:center;justify-content:space-between}
+.mng-ctl{grid-column:1/-1;display:flex;flex-direction:column;gap:6px}
+.mng-r{display:flex;gap:6px;align-items:center;width:100%}
+.mng-r .mode{flex:1 1 auto;min-width:0;max-width:190px;font-size:12.5px;padding:6px 4px}
+.mng-r .hsz{width:76px;flex:0 0 auto;font-size:12.5px;padding:6px 4px}
+.mng-cm{color:var(--ink2);font-size:12px}
+.mng-note{font-size:11px;line-height:1.5;color:var(--ink2)}
+.dsz{margin-top:10px;background:#faf7f5;border-radius:12px;padding:8px 10px}
+.dsz summary{font-size:13px;font-weight:700;cursor:pointer;list-style:none}
+.dsz summary::-webkit-details-marker{display:none}
+.dsz summary:before{content:"▸";display:inline-block;margin-inline-end:6px;color:var(--ink2)}
+.dsz[open] summary:before{content:"▾"}
+.dsz[open] summary{margin-bottom:6px}
+.dsz-row{display:grid;grid-template-columns:46px 1fr 1fr;gap:6px;align-items:center;padding:2px 0}
+.dsz-head{font-size:11px;color:var(--ink2)}
+.dsz-row input{width:50px;text-align:center;direction:ltr;font-size:12.5px;padding:5px 2px}
 .mng-size{display:flex;align-items:center;gap:4px;direction:ltr}
 .mng-size i{font-style:normal;color:var(--ink2);font-size:12px}
 .mng-ctl button{width:34px;height:34px;padding:0;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:14px}
@@ -411,6 +425,11 @@ table.areas input{width:60px;padding:5px;font-size:13px;text-align:center;border
     <p class="hint">التصميم بيتحط على الفيلم على طول بمقاس افتراضي — من غير قص ولا فيكتور. تقدر تعدّله بعدين من الخطوات العادية لو حبيت.</p>
     <div id="mngPreview" style="margin-top:10px"></div>
     <div id="mngList" class="mng-list"></div>
+    <details class="dsz" id="dszBox">
+      <summary>مقاسات الهودي القياسية (S–XXL)</summary>
+      <p class="hint">كل خانة عرض × طول بالسنتيمتر. أي رقم تعدّله هنا بيتطبّق على كل تصميم محدد على «مقاس الهودي» بنفس المقاس والمكان. التصميمات اللي على «المقاس الحقيقي» أو «يدوي» مش بتتأثر.</p>
+      <div id="dszTable"></div>
+    </details>
     <div class="row" style="margin-top:10px">
       <div><label class="f">المسافة بين التصاميم (سم)</label><input type="number" id="mngGap" value="0.5" min="0" max="3" step="0.1"></div>
       <div><label class="f">الدوران</label><select id="mngRot"><option value="1">مسموح (يوفر طول)</option><option value="0">ممنوع</option></select></div>
@@ -1690,11 +1709,10 @@ self.onmessage = async (e) => {
 };
 
 </script>
-<script src="app1.js"></script>
-<script src="app2%20(2).js"></script>
-<script src="app3%20(2).js"></script>
-<script src="app4.js"></script>
-<script src="app5.js"></script>
-<script src="app6.js"></script>
+<script src="part1.js"></script>
+<script src="part2.js"></script>
+<script src="part3.js"></script>
+<script src="part4.js"></script>
+<script src="part5.js"></script>
 </body>
 </html>
