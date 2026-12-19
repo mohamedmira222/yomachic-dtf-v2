@@ -3008,7 +3008,8 @@ async function compositeOnQuad(g, art, quad, opts) {
       const i00 = ay0 * aw + ax0, i10 = ay0 * aw + ax1, i01 = ay1 * aw + ax0, i11 = ay1 * aw + ax1;
       const a = ((softAb[i00] * (1 - fx) + softAb[i10] * fx) * (1 - fy) + (softAb[i01] * (1 - fx) + softAb[i11] * fx) * fy) * 0.97;
       if (a < 0.02) continue;
-      const shade = Math.max(0.45, Math.min(1.6, Lb2[i] / mean));
+      /* ink is opaque: only a hint of the broad fold should show through it */
+      const shade = Math.max(0.94, Math.min(1.04, Lb2[i] / mean));
       const tex = L[i] - Lb[i];
       const di = i * 4;
       const ink = [0, 0, 0];
@@ -3019,7 +3020,7 @@ async function compositeOnQuad(g, art, quad, opts) {
       const light = inkLum > 185;
       let sh = 1 + (shade - 1) * (light ? 0.62 : 1);
       if (light) sh = Math.max(0.58, Math.min(1.12, sh));
-      const texAmt = light ? 0.3 : 0.85;
+      const texAmt = light ? 0.2 : 0.04;
       // white ink picks up the colour of the cloth it sits on
       const fL = Math.max(12, L[i]);
       for (let ch = 0; ch < 3; ch++) {
