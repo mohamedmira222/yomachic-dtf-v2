@@ -1982,8 +1982,9 @@ function bindManage() {
     e.target.value = "";
   };
   $("mngPdfOut").onclick = () => exportPdf();
-  $("mngGap").onchange = () => { $("gap").value = String(mngGap()); renderManage(); };
-  $("mngRot").onchange = () => { $("rot").value = mngRot() ? "1" : "0"; renderManage(); };
+  /* gap and rotation change the layout, so the preview has to redraw with them */
+  $("mngGap").onchange = () => { $("gap").value = String(mngGap()); renderManage(); previewSoon(); };
+  $("mngRot").onchange = () => { $("rot").value = mngRot() ? "1" : "0"; renderManage(); previewSoon(); };
   $("mngNest").onclick = () => manageExport();
   $("mngClear").onclick = () => {
     if (!S.film.length) { toast("الفيلم فاضي أصلًا"); return; }
