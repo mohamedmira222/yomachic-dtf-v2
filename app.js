@@ -1560,7 +1560,7 @@ async function doNest() {
   const sections = Math.max(1, Math.ceil((pxW * pxH) / MAX_PX));
   const secH = Math.ceil(pxH / sections);
   S.sheet = { usedCm, dpi, sections, pxW, pxH, placed: res.placed, waste };
-  const preview = await drawSheet(res.placed, usedCm, Math.min(dpi, 60), false, true);
+  const preview = await drawSheet(res.placed, usedCm, Math.min(dpi, 60), PREVIEW_BG, true);
   const wrap = document.createElement("div");
   wrap.className = "sheet-wrap";
   wrap.innerHTML = `<img src="${preview.toDataURL("image/jpeg", 0.85)}" alt="الفيلم">`;
@@ -1588,10 +1588,12 @@ async function doNest() {
   $("btnNest").textContent = "رتّب من جديد";
 }
 
-async function drawSheet(placed, usedCm, dpi, withBg, forPreview) {
+const PREVIEW_BG = "#8d8d8d";   // review surface: neutral mid grey, never the export background
+
+async function drawSheet(placed, usedCm, dpi, bg, forPreview) {
   const W = Math.max(1, Math.round(FILM_W / 2.54 * dpi)), H = Math.max(1, Math.round(usedCm / 2.54 * dpi));
   const c = cv(W, H), g = ctx2(c);
-  if (withBg !== false) { g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H); }
+  if (bg) { g.fillStyle = bg; g.fillRect(0, 0, W, H); }
   const cm = dpi / 2.54;
   for (const p of placed) {
     const x = p.x * cm, y = (p.y + MARGIN) * cm, w = p.wCm * cm, h = p.hCm * cm;
@@ -1894,7 +1896,7 @@ async function renderFilmPreview() {
   const usedCm = res.used + 2 * MARGIN;
   const token = ++previewToken;
   /* a small render of the same sheet the export writes */
-  const c = await drawSheet(res.placed, usedCm, 42, true, false);
+  const c = await drawSheet(res.placed, usedCm, 42, PREVIEW_BG, false);
   if (token !== previewToken) return;
   const url = c.toDataURL("image/jpeg", 0.86);
   box.innerHTML = `<div class="film-preview"><img src="${url}" alt="معاينة الفيلم قبل التصدير"></div>
@@ -2192,7 +2194,7 @@ async function exportPdf() {
   if (!S.sheet) return;
   const { placed, usedCm, dpi } = S.sheet;
   busyShow("بنجهّز الـPDF ٣٠٠ DPI…");
-  const sheet = await drawSheet(placed, usedCm, 300, true, false);
+  const sheet = await drawSheet(placed, usedCm, 300, "#ffffff", false);
   setBusy(50, "بنضغط الصورة");
   const blob = await new Promise(res => sheet.toBlob(res, "image/jpeg", 0.95));
   const jpeg = new Uint8Array(await blob.arrayBuffer());
