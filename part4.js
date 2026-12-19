@@ -507,7 +507,8 @@ function dataOf(c) { return ctx2(c).getImageData(0, 0, c.width, c.height).data; 
 
 /* ---------- edge-aware upscale: multi-step bicubic + unsharp ---------- */
 function upscaleCanvas(src, tw, th, sharp) {
-  let cur = src;
+  const scale = Math.max(1, tw / Math.max(1, src.width));
+  let cur = edgeClean(src);
   while (cur.width < tw * 0.98 && cur.height < th * 0.98) {
     const nw = Math.min(tw, Math.round(cur.width * 1.6)), nh = Math.min(th, Math.round(cur.height * 1.6));
     const n = cv(nw, nh), g = ctx2(n);
@@ -522,7 +523,78 @@ function upscaleCanvas(src, tw, th, sharp) {
     g.drawImage(cur, 0, 0, tw, th);
     cur = n;
   }
-  return sharp > 0 ? unsharp(cur, sharp) : cur;
+  const out = sharp > 0 ? unsharp(cur, sharp) : cur;
+  return softenAlpha(out, Math.max(1, Math.min(3, Math.round(scale / 3))));
+}
+
+/* the cut leaves the old background colour inside the fully transparent
+   pixels; scaling then blends that colour into the edge, which is the pale
+   halo around the design. Fill the transparent side with the design's own
+   edge colour before scaling, so the edge closes on its own colour. */
+function edgeClean(c) {
+  const w = c.width, h = c.height, g = ctx2(c);
+  const id = g.getImageData(0, 0, w, h), d = id.data, n = w * h;
+  const rgb = new Float32Array(n * 3), know = new Uint8Array(n);
+  let any = 0;
+  for (let i = 0; i < n; i++) {
+    rgb[i * 3] = d[i * 4]; rgb[i * 3 + 1] = d[i * 4 + 1]; rgb[i * 3 + 2] = d[i * 4 + 2];
+    know[i] = d[i * 4 + 3] > 128 ? 1 : 0;
+    any += know[i];
+  }
+  if (!any) return c;
+  const tmp = new Float32Array(rgb.length), tk = new Uint8Array(n);
+  for (let pass = 0; pass < 5; pass++) {
+    tmp.set(rgb); tk.set(know);
+    let grew = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (know[i]) continue;
+      let r = 0, gg = 0, b = 0, k = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = y + dy; if (yy < 0 || yy >= h) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx; if (xx < 0 || xx >= w) continue;
+          const j = yy * w + xx;
+          if (!know[j]) continue;
+          r += rgb[j * 3]; gg += rgb[j * 3 + 1]; b += rgb[j * 3 + 2]; k++;
+        }
+      }
+      if (k) { tmp[i * 3] = r / k; tmp[i * 3 + 1] = gg / k; tmp[i * 3 + 2] = b / k; tk[i] = 1; grew++; }
+    }
+    rgb.set(tmp); know.set(tk);
+    if (!grew) break;
+  }
+  for (let i = 0; i < n; i++) { d[i * 4] = rgb[i * 3]; d[i * 4 + 1] = rgb[i * 3 + 1]; d[i * 4 + 2] = rgb[i * 3 + 2]; }
+  g.putImageData(id, 0, 0);
+  return c;
+}
+
+/* the cut mask is a hard edge at the artwork's own resolution, so scaling it
+   up reads as a staircase. Smooth only the alpha, at the print resolution:
+   the edge gets clean, and the artwork keeps every bit of its detail. */
+function softenAlpha(c, r) {
+  if (r <= 0) return c;
+  const w = c.width, h = c.height, g = ctx2(c);
+  const id = g.getImageData(0, 0, w, h), d = id.data;
+  const a = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) a[i] = d[i * 4 + 3];
+  const t = new Uint8Array(w * h), o = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      let acc = 0;
+      for (let k = -r; k <= r; k++) { const xx = x + k; acc += a[row + (xx < 0 ? 0 : xx >= w ? w - 1 : xx)]; }
+      t[row + x] = Math.round(acc / (2 * r + 1));
+    }
+  }
+  for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
+    let acc = 0;
+    for (let k = -r; k <= r; k++) { const yy = y + k; acc += t[(yy < 0 ? 0 : yy >= h ? h - 1 : yy) * w + x]; }
+    o[y * w + x] = Math.round(acc / (2 * r + 1));
+  }
+  for (let i = 0; i < w * h; i++) d[i * 4 + 3] = o[i];
+  g.putImageData(id, 0, 0);
+  return c;
 }
 
 /* unsharp mask that respects alpha, so cut edges don't get a dark halo */
