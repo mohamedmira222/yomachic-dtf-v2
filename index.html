@@ -2561,13 +2561,13 @@ self.onmessage = async (e) => {
 <script>
 /* if the app never initialised, the html and the scripts came from two different
    deploys (a phone keeps the old script for minutes). reload once with a fresh url. */
-(function () {
+window.addEventListener("load", function () {
   var ok = false;
   try { ok = typeof wire === "function"; } catch (e) {}
   if (!ok && !/[?&]recover=1/.test(location.search)) {
     location.replace(location.pathname + "?recover=1&v=" + Date.now());
   }
-})();
+});
 </script>
 </body>
 </html>
