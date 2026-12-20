@@ -420,6 +420,34 @@ function setBusy(pct, label) {
 }
 function busyHide() { const b = $("busy"); if (b) b.classList.add("hidden"); }
 
+/* a long job the user can stop: the worker is thrown away and the button goes
+   back to what it said, so nothing is left half-done */
+function cancelWork() {
+  if (WK) { try { WK.terminate(); } catch (e) { } WK = null; }
+  const err = new Error("اتلغى");
+  wkQueue.forEach(j => { try { j.reject(err); } catch (e) { } });
+  wkQueue.clear();
+  cutBusy = false; cutAgain = false;
+  busyHide();
+  document.querySelectorAll("button[data-idle]").forEach((b) => {
+    b.disabled = false;
+    if (!b.classList.contains("small") || b.dataset.idle) b.textContent = b.dataset.idle;
+  });
+  toast("اتلغى — مفيش حاجة اتغيّرت");
+}
+/* run a heavy action once: the button locks, a failure is reported, and a
+   cancel is silent instead of a red error */
+function heavy(fn) {
+  return async () => {
+    try { await fn(); }
+    catch (e) {
+      const m = String((e && e.message) || e);
+      if (m.indexOf("اتلغى") < 0) toast(m || "حصلت مشكلة — جرّب تاني");
+      busyHide();
+    }
+  };
+}
+
 function worker() {
   if (WK) return WK;
   const src = $("workerSrc").textContent;
@@ -652,7 +680,12 @@ function setProgress(id) {
   const bar = $("stepBar");
   if (!bar) return;
   bar.classList.toggle("hidden", order.length < 2);
-  bar.innerHTML = `<b>خطوة ${n} من ${order.length}</b><span>${STEP_TITLE[id] || ""}</span>`;
+  const chips = order.map((cid, i) =>
+    `<button class="schip" data-step="${cid}" aria-current="${cid === id}" aria-label="خطوة ${i + 1}: ${STEP_TITLE[cid]}">${i + 1}</button>`).join("");
+  bar.innerHTML = `<b>خطوة ${n} من ${order.length}</b><span>${STEP_TITLE[id] || ""}</span><div class="stepchips">${chips}</div>`;
+  bar.querySelectorAll("[data-step]").forEach((b) => {
+    b.onclick = () => { setActiveStep(b.dataset.step); $(b.dataset.step).scrollIntoView({ behavior: "smooth", block: "start" }); };
+  });
 }
 /* reveal a card without stealing the active step from the one the user is on */
 function reveal(id) {
@@ -689,6 +722,7 @@ function labelNext() {
 
 /* ================= mode ================= */
 function setMode(m) {
+  if (!saveArmed) { saveArmed = true; const rb = $("restoreBar"); if (rb) rb.classList.add("hidden"); }
   /* path 3 is the same raster pipeline as path 1, only the entry screen differs,
      so it keeps S.mode = "photo" and everything downstream stays untouched */
   S.clientPath = (m === "client");
@@ -961,7 +995,8 @@ async function startImage(im) {
   $("upOut").innerHTML = ""; $("vecOut").innerHTML = "";
   S.work = fitCanvas(im, CUT_WORK_MAX);
   show("c-cut");
-  await requestCut(true);
+  $("cutInfo").innerHTML = "بنشيل الخلفية من الصورة…";
+  await requestCut(false);
   afterCut();
   labelNext();
   $("c-cut").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1328,7 +1363,10 @@ async function doUpscale() {
   const tw = Math.max(1, Math.round(pxW * s)), th = Math.max(1, Math.round(pxH * s));
   // the DPI the file actually reaches, not the one we asked for
   const realDpi = Math.round(tw / (wCm / 2.54));
-  $("btnUpscale").innerHTML = `<span class="spinner"></span>بيرفع الجودة…`;
+  const upBtn = $("btnUpscale");
+  upBtn.dataset.idle = upBtn.textContent;
+  upBtn.disabled = true;
+  upBtn.innerHTML = `<span class="spinner"></span>بيرفع الجودة…`;
   let up, upMs = 0;
   if (canWorker) {
     const bmp = await createImageBitmap(S.cut);
@@ -1370,7 +1408,8 @@ async function doUpscale() {
     </div>
     ${realDpi < 300 ? `<div class="err">الملف اللي اتولد <b>${tw} × ${th}</b> بكسل = <b>${realDpi} DPI</b> عند ${wCm} × ${hCm} سم، مش ${dpi}. للوصول لـ${dpi} محتاج <b>${pxW} × ${pxH}</b> بكسل. صغّر المقاس شوية أو استخدم المسار ٢ (فيكتور) لو التصميم ألوان مسطّحة.</div>` : ""}
     <p class="hint">الماستر المحسّن محفوظ وجاهز للفيلم. لو كبّرت التصميم بعد كده، هيتكبّر من الماستر مش من الأصل.${upMs ? ` الحساب اتعمل في الخلفية في ${(upMs / 1000).toFixed(1)} ثانية.` : ""}</p>`;
-  $("btnUpscale").textContent = "ارفع الجودة تاني";
+  upBtn.textContent = "ارفع الجودة تاني";
+  upBtn.disabled = false;
   updateDesign();
 }
 
@@ -1468,7 +1507,10 @@ function doMerge() {
 
 async function doVector() {
   const k = +$("kColors").value, smooth = +$("vsmooth").value;
-  $("btnVector").innerHTML = `<span class="spinner"></span>بيحوّل فيكتور…`;
+  const vecBtn = $("btnVector");
+  vecBtn.dataset.idle = vecBtn.textContent;
+  vecBtn.disabled = true;
+  vecBtn.innerHTML = `<span class="spinner"></span>بيحوّل فيكتور…`;
   let V, pal, ms = 0;
   if (canWorker) {
     const bmp = await createImageBitmap(S.cut);
@@ -1486,7 +1528,8 @@ async function doVector() {
   S.vecMs = ms;
   paletteUI();
   refreshVectorSvg();
-  $("btnVector").textContent = "حوّل فيكتور تاني";
+  vecBtn.textContent = "حوّل فيكتور تاني";
+  vecBtn.disabled = false;
   updateDesign();
 }
 
@@ -1509,6 +1552,7 @@ function refreshVectorSvg() {
     <div class="row" style="margin-top:8px">
       <button class="ghost small" id="btnVecWhite">على أبيض</button>
       <button class="ghost small" id="btnVecBlack">على أسود</button>
+      <button class="ghost small" id="btnVecZoom">تكبير ×٢</button>
       <button class="ghost small" id="btnVecSvg">نزّل SVG</button>
     </div>`;
   const prev = (bg) => {
@@ -1520,6 +1564,14 @@ function refreshVectorSvg() {
       const vi = $("vecPreview");
       if (vi) vi.src = out.toDataURL("image/jpeg", 0.92);
     });
+  };
+  const zoomBtn = $("btnVecZoom");
+  if (zoomBtn) zoomBtn.onclick = () => {
+    const vi = $("vecPreview");
+    const th = vi ? vi.parentElement : null;
+    if (!th) return;
+    const on = th.classList.toggle("zoomed");
+    zoomBtn.textContent = on ? "رجّع الحجم" : "تكبير ×٢";
   };
   $("btnVecWhite").onclick = () => prev("#ffffff");
   $("btnVecBlack").onclick = () => prev("#000000");
@@ -1597,6 +1649,8 @@ async function updateDesign() {
   await drawDesignPreview("#111111");
   if (S.mode === "photo") photoPanel();
   drawMock();
+  updateFilmCount();
+  saveSoon();
 }
 
 async function drawDesignPreview(bg) {
@@ -1914,6 +1968,8 @@ async function addToFilm() {
   };
   S.film.push(item);
   renderFilm();
+  updateFilmCount();
+  saveSoon();
   show("c-film");
   $("c-film").scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -1930,7 +1986,7 @@ function renderFilm() {
   box.innerHTML = S.film.map((it, i) => `
     <div class="film-item">
       <div class="mini"><img src="${filmThumb(it)}"></div>
-      <div class="meta"><b>${i + 1}. ${it.wCm} × ${it.hCm} سم</b>
+      <div class="meta"><b>${i + 1}. عرض ${it.wCm} × طول ${it.hCm} سم</b>
         <span style="color:var(--ink2)">${it.kind === "vector" ? "فيكتور" : "صورة"} · ${sizeLabel(it.sizeName)} · ${PLACE_LABEL[it.place]}</span></div>
       <button class="del" data-del="${it.id}">✕</button>
       <div class="ctl">
@@ -1942,10 +1998,7 @@ function renderFilm() {
         <span style="color:var(--ink2)">سم</span>
       </div>
     </div>`).join("");
-  box.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
-    S.film = S.film.filter(x => x.id !== b.dataset.del);
-    renderFilm();
-  });
+  box.querySelectorAll("[data-del]").forEach(b => b.onclick = () => removeFilmItem(b.dataset.del));
   box.querySelectorAll("[data-size]").forEach(sel => sel.onchange = () => {
     const it = S.film.find(x => x.id === sel.dataset.size);
     if (!it) return;
@@ -2014,10 +2067,13 @@ async function doNest() {
   if (!S.film.length) { toast("أضف تصميم للفيلم الأول"); return; }
   const gap = Math.max(0, parseFloat($("gap").value) || 0);
   const rot = $("rot").value === "1";
-  $("btnNest").innerHTML = `<span class="spinner"></span>بيرتّب…`;
+  const nestBtn = $("btnNest");
+  nestBtn.dataset.idle = nestBtn.textContent;
+  nestBtn.disabled = true;
+  nestBtn.innerHTML = `<span class="spinner"></span>بيرتّب…`;
   await new Promise(r => setTimeout(r, 30));
   const res = nestAll(filmCopies(), gap, rot);
-  if (!res) { $("nestOut").innerHTML = `<div class="err">التصاميم كبيرة على عرض الفيلم (٥٨ سم).</div>`; $("btnNest").textContent = "رتّب الفيلم ونزّل الملف"; return; }
+  if (!res) { $("nestOut").innerHTML = `<div class="err">التصاميم كبيرة على عرض الفيلم (٥٨ سم).</div>`; nestBtn.textContent = nestBtn.dataset.idle || "رتّب الفيلم ونزّل الملف"; nestBtn.disabled = false; return; }
   const usedCm = res.used + 2 * MARGIN;
   const dpi = 300;
   const area = res.placed.reduce((a, p) => a + p.wCm * p.hCm, 0);
@@ -2050,7 +2106,9 @@ async function doNest() {
   svgBtn.textContent = "نزّل التصميم الأخير PNG ٣٠٠ DPI";
   svgBtn.onclick = () => downloadLastDesign();
   $("nestOut").appendChild(svgBtn);
-  $("btnNest").textContent = "رتّب من جديد";
+  nestBtn.textContent = "رتّب من جديد";
+  nestBtn.disabled = false;
+  updateFilmCount();
 }
 
 const PREVIEW_BG = "#8d8d8d";   // review surface: neutral mid grey, never the export background
@@ -2158,6 +2216,14 @@ async function exportSheet() {
     await new Promise(r => setTimeout(r, 350));
     }
   }
+  const out = $("nestOut");
+  if (out) {
+    const line = document.createElement("p");
+    line.className = "ok";
+    line.style.marginTop = "10px";
+    line.innerHTML = `نزل الملف: عرض <b class="num">58 سم</b> × طول <b class="num">${usedCm.toFixed(1)} سم</b> — <b class="num">${sections}</b> ملف، <b class="num">${dpi} DPI</b>. الملف ده هو اللي يروح للطابعة زي ما هو.`;
+    out.appendChild(line);
+  }
   toast(sections > 1 ? "الملفات نزلت" : "الملف نزل", 3000);
 }
 
@@ -2180,6 +2246,7 @@ function mngGap() { return Math.max(0, parseFloat($("mngGap").value) || 0); }
 function mngRot() { return $("mngRot").value === "1"; }
 
 function openManage() {
+  for (const cid of STEP_ORDER) { const c = $(cid); if (c) c.classList.add("collapsed"); }
   $("c-manage").classList.remove("hidden");
   renderManage();
   $("c-manage").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -2249,7 +2316,8 @@ function renderManage() {
     <div class="stat"><b>${n}</b><span>${n === 1 ? "تصميم" : "تصاميم"}${pieces > n ? ` · ${pieces} نسخة` : ""}</span></div>
     <div class="stat"><b>${FILM_W} سم</b><span>عرض الفيلم</span></div>
     <div class="stat"><b>${usedCm ? usedCm.toFixed(1) + " سم" : "—"}</b><span>طول الفيلم المستخدم</span></div>
-    <div class="stat"><b>${usedCm ? (waste * 100).toFixed(0) + "%" : "—"}</b><span>الهدر</span></div>`;
+    <div class="stat"><b>${usedCm ? '<span class="num">' + (waste * 100).toFixed(0) + "%</span>" : "—"}</b><span>الهدر</span></div>`;
+  renderPreflight(placed, usedCm, waste);
 
   if (!n) {
     list.innerHTML = `<p class="hint">الفيلم فاضي. اضغط «أضف تصميم جاهز من الجهاز» وتقدر تضيف أكتر من صورة مرة واحدة.</p>`;
@@ -2271,7 +2339,7 @@ function renderManage() {
     <div class="mng-item" data-id="${it.id}">
       <div class="thumb"><img src="${it.thumb}" alt=""></div>
       <div class="mng-meta">
-        <b><span data-num>${i + 1}. ${it.wCm} × ${it.hCm} سم</span></b>
+        <b>${i + 1}. عرض <span class="num">${it.wCm}</span> × طول <span class="num">${it.hCm}</span> سم</b>
         <span>${PLACE_LABEL[it.place]} · ${SIZING_LABEL[sz]}${sz === "hoodie" ? " " + sizeLabel(it.sizeName) : ""} · ${it.kind === "vector" ? "فيكتور" : "صورة"}</span>
       </div>
       <div class="mng-ctl">
@@ -2302,10 +2370,7 @@ function renderManage() {
   const find = (id) => S.film.find(x => x.id === id);
   list.querySelectorAll("[data-up]").forEach(b => b.onclick = () => moveItem(b.dataset.up, -1));
   list.querySelectorAll("[data-down]").forEach(b => b.onclick = () => moveItem(b.dataset.down, +1));
-  list.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
-    S.film = S.film.filter(x => x.id !== b.dataset.del);
-    refreshFilmViews();
-  });
+  list.querySelectorAll("[data-del]").forEach(b => b.onclick = () => removeFilmItem(b.dataset.del));
   list.querySelectorAll("[data-mode]").forEach(sel => sel.onchange = () => {
     const it = find(sel.dataset.mode);
     if (!it) return;
@@ -2350,6 +2415,42 @@ function renderManage() {
   list.querySelectorAll("[data-h]").forEach(i => editCm(i, "h"));
 }
 
+/* what a print operator checks before sending the film: every piece at 300 DPI,
+   nothing bigger than its print area, and a length that fits the roll */
+function renderPreflight(placed, usedCm, waste) {
+  const box = $("mngPreflight");
+  if (!box) return;
+  if (!S.film.length) { box.innerHTML = ""; return; }
+  const rows = [];
+  const pieces = totalCopies();
+  rows.push({ k: "ok", t: `الفيلم <b class="num">${FILM_W} سم</b> عرض — <b class="num">${pieces}</b> قطعة${pieces > S.film.length ? ` من <b class="num">${S.film.length}</b> تصميم` : ""}` });
+  let bad = 0, warn = 0;
+  S.film.forEach((it, i) => {
+    const area = areaFor(it);
+    const over = area && (it.wCm > area[0] + 0.05 || it.hCm > area[1] + 0.05);
+    if (it.kind === "vector") {
+      rows.push({ k: over ? "warn" : "ok", t: `<b>${i + 1}. فيكتور</b> — عرض <span class="num">${it.wCm}</span> × طول <span class="num">${it.hCm}</span> سم، مفيش فقد دقة${over ? `، بس أكبر من مساحة ${sizeLabel(it.sizeName)} ${PLACE_LABEL[it.place]} (عرض <span class="num">${area[0]}</span> × طول <span class="num">${area[1]}</span> سم)` : ""}` });
+      if (over) warn++;
+      return;
+    }
+    const dpi = Math.round((it.pxW || 0) / (it.wCm / 2.54));
+    const k = dpi >= 300 ? "ok" : dpi >= 240 ? "warn" : "bad";
+    if (k === "bad") bad++; else if (k === "warn") warn++;
+    rows.push({
+      k: over && k === "ok" ? "warn" : k,
+      t: `<b>${i + 1}. صورة</b> — عرض <span class="num">${it.wCm}</span> × طول <span class="num">${it.hCm}</span> سم، <span class="num">${dpi || "?"} DPI</span>${dpi >= 300 ? " ✓" : dpi >= 240 ? " (أقل من ٣٠٠ — مقبول للحدود)" : " (منخفض — هتطلع ناعمة)"}${over ? ` — أكبر من مساحة ${sizeLabel(it.sizeName)} ${PLACE_LABEL[it.place]}` : ""}`,
+    });
+  });
+  if (!placed) { rows.push({ k: "bad", t: `في تصميم أكبر من عرض الفيلم (<span class="num">${FILM_W} سم</span>) — صغّره أو شيله` }); bad++; }
+  if (placed) rows.push({ k: waste > 0.45 ? "warn" : "ok", t: `طول الفيلم <span class="num">${usedCm.toFixed(1)} سم</span> — الهدر <span class="num">${(waste * 100).toFixed(0)}%</span>` });
+  const icon = { ok: "✓", warn: "!", bad: "✕" };
+  const verdict = bad ? "فيه حاجة لازم تتظبط قبل الطباعة" : warn ? "جاهز، بس راجع التحذيرات" : "جاهز للطباعة";
+  box.innerHTML = `<div class="pf">
+    <div class="pf-h">مراجعة قبل الطباعة <span style="margin-inline-start:auto;font-weight:700;color:${bad ? "var(--red)" : warn ? "#8b5a20" : "var(--teal)"}">${verdict}</span></div>
+    ${rows.map(r => `<div class="pf-row ${r.k}"><span class="ic">${icon[r.k]}</span><span>${r.t}</span></div>`).join("")}
+  </div>`;
+}
+
 /* the whole film, laid out, before anything is exported */
 let previewToken = 0;
 let previewTimer = 0;
@@ -2389,6 +2490,55 @@ function refreshFilmViews() {
   previewSoon();
   renderFilm();
   renderManage();
+  updateFilmCount();
+  saveSoon();
+}
+
+/* the app bar always says how many designs are waiting in the film */
+function updateFilmCount() {
+  const b = $("mngCount");
+  if (!b) return;
+  const n = S.film.length;
+  b.textContent = n;
+  b.classList.toggle("hidden", !n);
+  const note = $("filmSave");
+  if (note) note.classList.toggle("hidden", !(n || S.cut));
+}
+
+/* removing a design is one tap, so it comes back the same way */
+function removeFilmItem(id) {
+  const i = S.film.findIndex(x => x.id === id);
+  if (i < 0) return;
+  const it = S.film.splice(i, 1)[0];
+  refreshFilmViews();
+  toastAction(`التصميم ${i + 1} اتشال من الفيلم`, "رجّع", () => {
+    S.film.splice(Math.min(i, S.film.length), 0, it);
+    refreshFilmViews();
+    toast("رجع التصميم");
+  });
+}
+
+/* a toast that carries one action — used for undo */
+function toastAction(msg, label, fn, ms) {
+  let t = $("__toastAct");
+  if (!t) {
+    t = document.createElement("div");
+    t.id = "__toastAct";
+    t.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:96px;display:flex;gap:10px;align-items:center;background:#17161a;color:#fff;padding:10px 12px 10px 16px;border-radius:14px;font-size:13px;font-weight:700;z-index:99;max-width:92vw;box-shadow:0 18px 40px -20px rgba(0,0,0,.8)";
+    document.body.appendChild(t);
+  }
+  t.innerHTML = "";
+  const sp = document.createElement("span");
+  sp.textContent = msg;
+  sp.style.cssText = "min-width:0;line-height:1.5";
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.style.cssText = "width:auto;min-height:38px;padding:0 14px;border-radius:10px;background:#fff;color:#14120e;font-size:13px;font-weight:800;flex:0 0 auto";
+  b.onclick = () => { t.remove(); fn(); };
+  t.appendChild(sp);
+  t.appendChild(b);
+  clearTimeout(t.__t);
+  t.__t = setTimeout(() => t.remove(), ms || 7000);
 }
 
 async function addReadyFiles(files) {
@@ -2437,7 +2587,7 @@ function bindManage() {
   $("btnManage").onclick = () => {
     const box = $("c-manage");
     if (box.classList.contains("hidden")) openManage();
-    else { box.classList.add("hidden"); window.scrollTo({ top: 0, behavior: "smooth" }); }
+    else { box.classList.add("hidden"); if (S.activeStep) setActiveStep(S.activeStep); window.scrollTo({ top: 0, behavior: "smooth" }); }
   };
   $("mngAdd").onclick = () => $("mngFile").click();
   $("mngFile").onchange = async (e) => {
@@ -2454,11 +2604,11 @@ function bindManage() {
     if (f) await importPdf(f);
     e.target.value = "";
   };
-  $("mngPdfOut").onclick = () => exportPdf();
+  $("mngPdfOut").onclick = heavy(exportPdf);
   /* gap and rotation change the layout, so the preview has to redraw with them */
   $("mngGap").onchange = () => { $("gap").value = String(mngGap()); renderManage(); previewSoon(); };
   $("mngRot").onchange = () => { $("rot").value = mngRot() ? "1" : "0"; renderManage(); previewSoon(); };
-  $("mngNest").onclick = () => manageExport();
+  $("mngNest").onclick = heavy(manageExport);
   $("mngClear").onclick = () => {
     if (!S.film.length) { toast("الفيلم فاضي أصلًا"); return; }
     if (!confirm(`هيتم مسح ${S.film.length} تصميم من الفيلم. تكمل؟`)) return;
@@ -2715,6 +2865,164 @@ function demoCanvas() {
   return c;
 }
 
+/* ================= the work survives a closed tab ================= */
+/* designs and the open design are written to IndexedDB a moment after every
+   change, and offered back on the next visit. Nothing leaves the device. */
+const DB_NAME = "yomachic_dtf_v2", DB_STORE = "work";
+let dbPromise = null, saveTimer = 0, savingNow = false, saveAgain = false, saveArmed = false;
+
+function dbOpen() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve) => {
+    try {
+      const r = indexedDB.open(DB_NAME, 1);
+      r.onupgradeneeded = () => { try { r.result.createObjectStore(DB_STORE); } catch (e) { } };
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => resolve(null);
+      r.onblocked = () => resolve(null);
+    } catch (e) { resolve(null); }
+  });
+  return dbPromise;
+}
+function dbRun(mode, fn) {
+  return dbOpen().then((db) => new Promise((resolve) => {
+    if (!db) return resolve(null);
+    try {
+      const tx = db.transaction(DB_STORE, mode);
+      const rq = fn(tx.objectStore(DB_STORE));
+      tx.oncomplete = () => resolve(rq && "result" in rq ? rq.result : true);
+      tx.onerror = () => resolve(null);
+      tx.onabort = () => resolve(null);
+    } catch (e) { resolve(null); }
+  }));
+}
+const dbPut = (k, v) => dbRun("readwrite", (st) => st.put(v, k));
+const dbGet = (k) => dbRun("readonly", (st) => st.get(k));
+const dbDel = (k) => dbRun("readwrite", (st) => st.delete(k));
+
+function canvasBlob(c) {
+  return new Promise((res) => { try { c.toBlob((b) => res(b), "image/png"); } catch (e) { res(null); } });
+}
+function blobCanvas(b) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(b), im = new Image();
+    im.onload = () => { const c = cv(im.width, im.height); ctx2(c).drawImage(im, 0, 0); URL.revokeObjectURL(url); res(c); };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error("الصورة المحفوظة مش مقروءة")); };
+    im.src = url;
+  });
+}
+
+function saveSoon() {
+  if (!saveArmed) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 1500);
+}
+async function saveNow() {
+  if (!saveArmed || savingNow) { if (savingNow) saveAgain = true; return; }
+  savingNow = true;
+  const note = $("filmSave");
+  if (note) note.classList.add("saving");
+  try {
+    const film = [];
+    for (const it of S.film) {
+      film.push({
+        id: it.id, kind: it.kind, svg: it.svg || null,
+        wCm: it.wCm, hCm: it.hCm, sizeName: it.sizeName, place: it.place,
+        copies: it.copies, pxW: it.pxW, pxH: it.pxH, realCm: it.realCm,
+        sizing: it.sizing, cutNote: it.cutNote || "", thumb: it.thumb,
+        raster: it.kind === "vector" ? null : await canvasBlob(it.raster),
+      });
+    }
+    let design = null;
+    if (S.cut) {
+      design = {
+        mode: S.mode, size: S.size, place: S.place, tol: S.tol, feather: S.feather, innerBg: S.innerBg,
+        svg: S.svg || null, pal: S.pal || null,
+        wCm: S.design ? S.design.wCm : null, hCm: S.design ? S.design.hCm : null,
+        cut: await canvasBlob(S.cut),
+        up: S.photoUp ? await canvasBlob(S.photoUp) : null,
+        upInfo: S.photoUpInfo || null,
+      };
+    }
+    await dbPut("autosave", { v: 2, savedAt: Date.now(), film, design });
+    if (note) { note.classList.remove("saving"); note.textContent = "الشغل محفوظ تلقائيًا على الجهاز"; }
+  } catch (e) {
+    if (note) { note.classList.remove("saving"); note.textContent = "الحفظ التلقائي مش شغال في المتصفح ده"; }
+  }
+  savingNow = false;
+  if (saveAgain) { saveAgain = false; saveSoon(); }
+}
+
+async function initRestore() {
+  let data = null;
+  try { data = await dbGet("autosave"); } catch (e) { data = null; }
+  const film = (data && data.film) || [];
+  const has = data && (film.length || data.design);
+  if (!has) { saveArmed = true; return; }
+  const when = new Date(data.savedAt || Date.now());
+  const hh = String(when.getHours()).padStart(2, "0"), mm = String(when.getMinutes()).padStart(2, "0");
+  $("restoreTxt").innerHTML = `فيه شغل محفوظ من آخر مرة: <b class="num">${film.length}</b> تصميم في الفيلم${data.design ? " وتصميم مفتوح" : ""} — آخر حفظ <b class="num">${hh}:${mm}</b>.`;
+  const bar = $("restoreBar");
+  bar.classList.remove("hidden");
+  $("restoreYes").onclick = async () => { bar.classList.add("hidden"); saveArmed = true; await restoreWork(data); };
+  $("restoreNo").onclick = async () => { bar.classList.add("hidden"); await dbDel("autosave"); saveArmed = true; toast("مسحنا الشغل المحفوظ — ابدأ من جديد"); };
+}
+
+async function restoreWork(data) {
+  try {
+    const items = [];
+    for (const r of (data.film || [])) {
+      let raster = null;
+      if (r.kind !== "vector") {
+        if (!r.raster) continue;
+        try { raster = await blobCanvas(r.raster); } catch (e) { continue; }
+      }
+      items.push(Object.assign({}, r, { raster, svg: r.svg || null }));
+    }
+    S.film = items;
+    refreshFilmViews();
+    const d = data.design;
+    if (d && d.cut) {
+      const cut = await blobCanvas(d.cut);
+      S.mode = d.mode === "vector" ? "vector" : "photo";
+      S.clientPath = false;
+      S.size = SIZE_ORDER.indexOf(d.size) >= 0 ? d.size : S.size;
+      S.place = d.place === "back" ? "back" : "front";
+      S.tol = +d.tol || S.tol;
+      S.feather = d.feather == null ? S.feather : +d.feather;
+      S.innerBg = d.innerBg || S.innerBg;
+      $("tol").value = S.tol; $("tolVal").textContent = S.tol;
+      $("feather").value = S.feather; $("featherVal").textContent = S.feather.toFixed(1);
+      $("sizeSel").value = S.size; $("placeSel").value = S.place;
+      S.cut = cut;
+      S.cutTrim = { x: 0, y: 0, w: cut.width, h: cut.height };
+      S.cutStats = null; S.cutUndo = null; S.manualMask = null; S.cutBg = null;
+      S.svg = d.svg || null; S.pal = d.pal || null; S.V = null;
+      S.photoUp = d.up ? await blobCanvas(d.up) : null;
+      S.photoUpInfo = d.upInfo || null;
+      S.design = null;
+      $("modeBadge").classList.remove("hidden");
+      $("modeBadge").textContent = S.mode === "vector" ? "مسار ٢ — ألوان محددة" : "مسار ١ — صورة عادية";
+      $("modePhoto").setAttribute("aria-pressed", String(S.mode === "photo"));
+      $("modeVector").setAttribute("aria-pressed", String(S.mode === "vector"));
+      for (const id of ["c-upload", "c-cut", "c-size", "c-mock", "c-film"]) reveal(id);
+      $("c-photo").classList.toggle("hidden", S.mode !== "photo");
+      $("c-vector").classList.toggle("hidden", S.mode !== "vector");
+      if (S.mode === "vector" && S.pal) paletteUI();
+      renderCutPreview();
+      setActiveStep("c-cut");
+      fillManualFromDesign(true);
+      updateDesign();
+      toast("رجعنا الشغل المحفوظ — راجع القص قبل ما تكمل", 4200);
+    } else {
+      toast(`رجعنا ${items.length} تصميم للفيلم`);
+    }
+    saveSoon();
+  } catch (e) {
+    toast("مش عارف أرجّع الشغل المحفوظ — ابدأ من جديد");
+  }
+}
+
 /* ================= wiring ================= */
 function buildSizeSelect() {
   $("sizeSel").innerHTML = SIZE_ORDER.map(s => `<option value="${s}"${s === S.size ? " selected" : ""}>${sizeLabel(s)}</option>`).join("");
@@ -2805,6 +3113,39 @@ function tidyText(s) {
   out = out.replace(UNIT_AFTER_NUM, "$1 $2");
   return out;
 }
+function isolatePercents(root) {
+  if (!root) return;
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => {
+      const p = n.parentNode;
+      if (!p) return NodeFilter.FILTER_REJECT;
+      const tag = (p.nodeName || "").toLowerCase();
+      if (tag === "script" || tag === "style" || tag === "textarea" || tag === "option") return NodeFilter.FILTER_REJECT;
+      if (p.classList && p.classList.contains("num")) return NodeFilter.FILTER_REJECT;
+      return /\d%/.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    },
+  });
+  const jobs = [];
+  let n;
+  while ((n = walk.nextNode())) jobs.push(n);
+  for (const t of jobs) {
+    const re = /(\d+(?:\.\d+)?%)/g;
+    if (!re.test(t.nodeValue)) continue;
+    re.lastIndex = 0;
+    const frag = document.createDocumentFragment();
+    let last = 0, m;
+    while ((m = re.exec(t.nodeValue))) {
+      if (m.index > last) frag.appendChild(document.createTextNode(t.nodeValue.slice(last, m.index)));
+      const sp = document.createElement("span");
+      sp.className = "num";
+      sp.textContent = m[1];
+      frag.appendChild(sp);
+      last = m.index + m[1].length;
+    }
+    if (last < t.nodeValue.length) frag.appendChild(document.createTextNode(t.nodeValue.slice(last)));
+    t.parentNode.replaceChild(frag, t);
+  }
+}
 function tidyDigits(root) {
   if (!root) return;
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
@@ -2824,6 +3165,7 @@ function tidyDigits(root) {
     const v = tidyText(t.nodeValue);
     if (v !== t.nodeValue) { t.nodeValue = v; t.__tidied = v; }
   }
+  isolatePercents(root);
 }
 function watchDigits() {
   tidyDigits(document.body);
@@ -2888,13 +3230,13 @@ function wire() {
   bi.addEventListener("pointermove", paint);
   window.addEventListener("pointerup", () => { painting = false; });
 
-  $("btnUpscale").onclick = doUpscale;
+  $("btnUpscale").onclick = heavy(doUpscale);
   $("qTarget").onchange = () => photoPanel();
   const doVectorSoon = (() => { let t = 0; return () => { clearTimeout(t); t = setTimeout(doVector, 220); }; })();
   $("btnPalUndo").onclick = undoPalette;
   $("kColors").oninput = () => { $("kVal").textContent = $("kColors").value; doVectorSoon(); };
   $("vsmooth").oninput = () => { $("vsmoothVal").textContent = $("vsmooth").value; doVector(); };
-  $("btnVector").onclick = doVector;
+  $("btnVector").onclick = heavy(doVector);
   $("btnMerge").onclick = doMerge;
 
   $("sizeSel").onchange = () => {
@@ -2952,7 +3294,9 @@ function wire() {
   $("btnAdd").onclick = addToFilm;
   $("btnAddAnother").onclick = addAnotherDesign;
   $("btnGoFilm").onclick = () => { show("c-film"); $("c-film").scrollIntoView({ behavior: "smooth", block: "start" }); };
-  $("btnNest").onclick = doNest;
+  $("btnNest").onclick = heavy(doNest);
+  const bc = $("busyCancel");
+  if (bc) bc.onclick = cancelWork;
 
   $("btnReset").onclick = () => {
     const dirty = !!(S.cut || S.V || (S.film && S.film.length));
@@ -2970,6 +3314,9 @@ function wire() {
     const mw = $("mockWrap");
     if (mw) new ResizeObserver(() => { if (S.mockCanvas) layoutMockBox(); }).observe(mw);
   }
+  window.addEventListener("pagehide", () => { saveNow(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveNow(); });
+  initRestore();
   window.addEventListener("beforeunload", (e) => {
     if (!(S.cut || S.V || (S.film && S.film.length))) return;
     e.preventDefault();
