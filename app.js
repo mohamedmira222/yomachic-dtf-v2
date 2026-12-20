@@ -755,7 +755,13 @@ function homographyQuad(pts) {
 async function rectifyClient() {
   if (!S.clientSrc) { toast("ارفع صورة العميل الأول"); return; }
   const img = S.clientSrc, W = img.width, H = img.height;
-  const q = S.clientQuad.map((p) => [p[0] * W, p[1] * H]);
+  /* keep a margin of fabric around the artwork: when the four dots sit right on
+     the design edge, the design touches the frame border and the background pass
+     eats it (it treats the border colour as background). */
+  const PAD = 0.12;
+  const cx0 = (S.clientQuad[0][0] + S.clientQuad[1][0] + S.clientQuad[2][0] + S.clientQuad[3][0]) / 4;
+  const cy0 = (S.clientQuad[0][1] + S.clientQuad[1][1] + S.clientQuad[2][1] + S.clientQuad[3][1]) / 4;
+  const q = S.clientQuad.map((p) => [(cx0 + (p[0] - cx0) * (1 + PAD)) * W, (cy0 + (p[1] - cy0) * (1 + PAD)) * H]);
   const dist = (a2, b2) => Math.hypot(a2[0] - b2[0], a2[1] - b2[1]);
   const top = dist(q[0], q[1]), bottom = dist(q[3], q[2]);
   const left = dist(q[0], q[3]), right = dist(q[1], q[2]);
@@ -780,9 +786,10 @@ async function rectifyClient() {
       const sx = (h[0] * u + h[1] * vv + h[2]) / den;
       const sy = (h[3] * u + h[4] * vv + h[5]) / den;
       const p = (y * ow + x) * 4;
-      if (sx < 0 || sy < 0 || sx >= W - 1 || sy >= H - 1) { d[p + 3] = 0; continue; }
-      const x0 = Math.floor(sx), y0 = Math.floor(sy);
-      const fx = sx - x0, fy = sy - y0;
+      if (!isFinite(sx) || !isFinite(sy)) { d[p + 3] = 0; continue; }
+      const csx = Math.max(0, Math.min(W - 1.001, sx)), csy = Math.max(0, Math.min(H - 1.001, sy));
+      const x0 = Math.floor(csx), y0 = Math.floor(csy);
+      const fx = csx - x0, fy = csy - y0;
       const i00 = (y0 * W + x0) * 4, i10 = i00 + 4, i01 = i00 + W * 4, i11 = i01 + 4;
       for (let c = 0; c < 3; c++) {
         d[p + c] = Math.round(src[i00 + c] * (1 - fx) * (1 - fy) + src[i10 + c] * fx * (1 - fy) + src[i01 + c] * (1 - fx) * fy + src[i11 + c] * fx * fy);
