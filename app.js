@@ -1182,23 +1182,33 @@ function paletteUI() {
 /* remove a colour from the palette: its shapes go to the nearest colour left,
    so nothing disappears from the artwork by accident */
 function hexLab(hex) { const c = hex2rgb(hex); return rgb2lab(c[0], c[1], c[2]); }
-function deleteColor(id) {
-  const p = S.pal.find(x => x.id === id);
-  if (!p) return;
-  const rest = S.pal.filter(x => x.id !== id && x.mapTo == null);
-  if (!rest.length) { toast("لازم يفضل لون واحد على الأقل"); return; }
-  const L0 = hexLab(p.hex);
-  rest.sort((a, b) => labDist(hexLab(a.hex), L0) - labDist(hexLab(b.hex), L0));
-  const target = rest[0];
-  for (const o of S.pal) if (o.mapTo === id) o.mapTo = target.id;
-  /* the entry stays in the model (so its shapes still draw, in the nearest
-     colour) but its row leaves the palette */
-  p.del = true;
-  p.mapTo = target.id;
+/* deleting a colour removes it: its shapes are not printed at all, they are not
+   moved onto another colour. Merging is a separate, explicit action. */
+function pushPalUndo() {
+  if (!S.palUndo) S.palUndo = [];
+  S.palUndo.push(S.pal.map(p => Object.assign({}, p)));
+  if (S.palUndo.length > 20) S.palUndo.shift();
+}
+function undoPalette() {
+  if (!S.palUndo || !S.palUndo.length) { toast("مفيش خطوة ترجعها"); return; }
+  S.pal = S.palUndo.pop();
   paletteUI();
   refreshVectorSvg();
   updateDesign();
-  toast(`اللون ${p.hex} اتشال — مساراته راحت لأقرب لون ${target.hex}`);
+  toast("رجّعنا اللون والمساحات زي ما كانت");
+}
+function deleteColor(id) {
+  const p = S.pal.find(x => x.id === id);
+  if (!p || p.del) return;
+  pushPalUndo();
+  p.on = false;
+  p.del = true;
+  p.mapTo = null;
+  paletteUI();
+  refreshVectorSvg();
+  updateDesign();
+  const left = S.pal.filter(x => !x.del && x.mapTo == null).length;
+  toast(left ? "اللون " + p.hex + " اتشال خالص — مساراته مش هتتطبع" : "كل الألوان اتشالت — التصميم فاضي، استخدم «رجّع خطوة»");
 }
 
 function doMerge() {
@@ -1207,6 +1217,7 @@ function doMerge() {
   if (!from || isNaN(to)) { toast("اختار اللون الأول من زرار «ادمج في…»"); return; }
   const p = S.pal.find(x => x.id === from);
   if (!p) return;
+  pushPalUndo();
   p.mapTo = to;
   const t = S.pal.find(x => x.id === to);
   if (t) t.share += p.share;
@@ -1242,7 +1253,7 @@ function refreshVectorSvg() {
   if (!S.V) return;
   S.svg = vectorSvg(S.V, S.pal);
   const paths = S.V.layers.length;
-  const cols = S.pal.filter(p => p.mapTo == null && !p.white).length;
+  const cols = S.pal.filter(p => p.mapTo == null && !p.white && p.on !== false).length;
   const [bx, by, bw, bh] = S.V.bbox;
   const srcSide = Math.min(S.cut.width, S.cut.height);
   $("vecOut").innerHTML = `
@@ -2637,6 +2648,7 @@ function wire() {
   $("btnUpscale").onclick = doUpscale;
   $("qTarget").onchange = () => photoPanel();
   const doVectorSoon = (() => { let t = 0; return () => { clearTimeout(t); t = setTimeout(doVector, 220); }; })();
+  $("btnPalUndo").onclick = undoPalette;
   $("kColors").oninput = () => { $("kVal").textContent = $("kColors").value; doVectorSoon(); };
   $("vsmooth").oninput = () => { $("vsmoothVal").textContent = $("vsmooth").value; doVector(); };
   $("btnVector").onclick = doVector;
