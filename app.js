@@ -2612,8 +2612,8 @@ function wire() {
     const box = $("wandBox"), b = $("btnWand");
     const hidden = box.classList.toggle("hidden");
     // the tool has to look switched on, without touching the page's stylesheet
-    if (hidden) { b.style.background = ""; b.style.color = ""; b.textContent = "ملقاط (عصا سحرية)"; }
-    else { b.style.background = "#2b6cb0"; b.style.color = "#fff"; b.textContent = "الملقاط شغال — دوس على الصورة"; wandRefresh(); $("wandStatus").textContent = ""; }
+    if (hidden) { b.style.background = ""; b.style.color = ""; b.textContent = "ملقاط"; }
+    else { b.style.background = "#2b6cb0"; b.style.color = "#fff"; b.textContent = "الملقاط شغال"; wandRefresh(); $("wandStatus").textContent = ""; }
   };
   $("wandTol").oninput = () => { wandTol = +$("wandTol").value; $("wandTolVal").textContent = wandTol; };
   $("wandMode").onchange = () => { wandMode = $("wandMode").value; };
