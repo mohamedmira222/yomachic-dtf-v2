@@ -603,6 +603,10 @@ table.areas input{width:62px;min-height:34px;padding:4px 2px;font-size:12.5px;te
         <b>مسار ٢ — ألوان محددة (لحد ٦ ألوان)</b>
         <span>لوجو أو تصميم بلون واحد أو ألوان مسطّحة. بنشيل الخلفية، نحوّله فيكتور، ونغيّر أو ندمج الألوان.</span>
       </button>
+      <button class="mode" id="modeClient" aria-pressed="false">
+        <b>مسار ٣ — صورة عميل على هودي</b>
+        <span>صورة العميل لابس القطعة: تحدد التصميم بأربع نقاط، تفرده، تشيل ميل القماش والظل يدوي، وتكمّل للفيلم.</span>
+      </button>
     </div>
     <p class="hint" id="modeHint">المسار بيحدّد اللي بعده. تقدر تغيّره في أي وقت، والصور مش بتترفع لأي سيرفر — كل الحساب على جهازك.</p>
   </div>
@@ -620,6 +624,33 @@ table.areas input{width:62px;min-height:34px;padding:4px 2px;font-size:12.5px;te
     <button class="ghost small" style="margin-top:8px" id="btnDemo">جرّب على صورة نموذج</button>
     <input type="file" id="file" accept="image/*">
     <p class="hint">بنقرا الخلفية من حواف الصورة ونشيلها. لو الصورة نفسها PNG بخلفية شفافة، بنسيبها زي ما هي.</p>
+  </div>
+
+  <!-- 2ب) مسار العميل: صورة على القماش -->
+  <div class="card hidden" id="c-client" style="scroll-margin-top:112px">
+    <h2><span class="step">2</span> <span class="t">صورة العميل — حدّد التصميم</span></h2>
+    <button class="primary" id="btnClientPick">اختار صورة العميل</button>
+    <input type="file" id="fileClient" accept="image/*">
+    <div id="clientBox" class="hidden" style="margin-top:12px">
+      <p class="hint">اسحب النقط الأربعة على أركان التصميم اللي على القماش (مش على القطعة كلها). الترتيب من أعلى شمال، وبعدين باقي الأركان.</p>
+      <div class="thumb" style="background:#f3eeea;padding:6px">
+        <div class="crop-wrap quad-wrap" id="clientWrap">
+          <img id="clientImg" alt="صورة العميل">
+          <i class="qdot" data-c="0"></i><i class="qdot" data-c="1"></i><i class="qdot" data-c="2"></i><i class="qdot" data-c="3"></i>
+        </div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="ghost small" id="btnClientWarp">فيه ميل/انحناء</button>
+      </div>
+      <div id="clientWarpBox" class="hidden" style="margin-top:8px">
+        <p class="hint">لو القماش مايل أو متقوّس، ظبط الانحناء هنا قبل التفريد. الصورة المستقيمة مش محتاجة أي حاجة.</p>
+        <label class="f">انحناء أفقي — <span id="bendXVal">0</span></label>
+        <input type="range" id="bendX" min="-100" max="100" value="0">
+        <label class="f">انحناء رأسي — <span id="bendYVal">0</span></label>
+        <input type="range" id="bendY" min="-100" max="100" value="0">
+      </div>
+      <button class="primary" style="margin-top:10px" id="btnClientGo">فرّد التصميم وكمّل</button>
+    </div>
   </div>
 
   <!-- 3) القص -->
