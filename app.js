@@ -704,6 +704,8 @@ function setMode(m) {
     labelNext();
     return;
   }
+  const cl = $("c-client");
+  if (cl) cl.classList.add("hidden");
   show("c-upload");
   $("c-upload").scrollIntoView({ behavior: "smooth", block: "start" });
   if (S.cut) { afterCut(); }
