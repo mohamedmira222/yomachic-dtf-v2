@@ -951,6 +951,89 @@ function paintBrush(clientX, clientY) {
   requestCut(true);
 }
 
+/* ---- magic wand: erase the connected region under the finger ---- */
+let wandTol = 30, wandMode = "region", wandHist = [];
+function wandNear(d, i, seed, lim) {
+  const p = i * 4;
+  if (d[p + 3] < 12) return false;
+  const dr = d[p] - seed[0], dg = d[p + 1] - seed[1], db = d[p + 2] - seed[2];
+  return Math.sqrt(dr * dr + dg * dg + db * db) <= lim;
+}
+function wandApply(clientX, clientY) {
+  if (!S.work) return;
+  const img = $("wandImg");
+  const r = img.getBoundingClientRect();
+  const w = S.work.width, h = S.work.height;
+  const sx = Math.floor((clientX - r.left) / Math.max(1, r.width) * w);
+  const sy = Math.floor((clientY - r.top) / Math.max(1, r.height) * h);
+  if (sx < 0 || sy < 0 || sx >= w || sy >= h) return;
+  const d = dataOf(S.work);
+  const p0 = (sy * w + sx) * 4;
+  const seed = [d[p0], d[p0 + 1], d[p0 + 2]];
+  const lim = wandTol * 2.4;
+  const hit = new Uint8Array(w * h);
+  const idx = [];
+  if (wandMode === "all") {
+    for (let i = 0; i < w * h; i++) if (wandNear(d, i, seed, lim)) idx.push(i);
+  } else {
+    const stack = new Int32Array(w * h);
+    let sp = 0;
+    stack[sp++] = sy * w + sx; hit[sy * w + sx] = 1;
+    while (sp) {
+      const i = stack[--sp];
+      idx.push(i);
+      const x = i % w, y = (i - x) / w;
+      if (x > 0 && !hit[i - 1] && wandNear(d, i - 1, seed, lim)) { hit[i - 1] = 1; stack[sp++] = i - 1; }
+      if (x < w - 1 && !hit[i + 1] && wandNear(d, i + 1, seed, lim)) { hit[i + 1] = 1; stack[sp++] = i + 1; }
+      if (y > 0 && !hit[i - w] && wandNear(d, i - w, seed, lim)) { hit[i - w] = 1; stack[sp++] = i - w; }
+      if (y < h - 1 && !hit[i + w] && wandNear(d, i + w, seed, lim)) { hit[i + w] = 1; stack[sp++] = i + w; }
+    }
+  }
+  if (!idx.length) { toast("مفيش حاجة اتلقطت — جرّب حساسية أعلى"); return; }
+  if (!S.manualMask) S.manualMask = new Uint8Array(w * h);
+  const prev = new Uint8Array(idx.length);
+  let changed = 0;
+  for (let k = 0; k < idx.length; k++) {
+    const i = idx[k];
+    prev[k] = S.manualMask[i];
+    if (prev[k] !== 2) changed++;
+    S.manualMask[i] = 2;
+  }
+  if (!changed) { toast("المنطقة دي متشالة خلاص"); return; }
+  wandHist.push({ idx: Int32Array.from(idx), prev });
+  if (wandHist.length > 20) wandHist.shift();
+  const st = $("wandStatus");
+  if (st) st.textContent = "اتشال " + changed.toLocaleString("en-US") + " بكسل — " + wandHist.length + " خطوة في الرجوع";
+  requestCut(true);
+  wandRefresh();
+}
+function wandUndo() {
+  const step = wandHist.pop();
+  if (!step || !S.manualMask) { toast("مفيش خطوة ترجعها"); return; }
+  for (let k = 0; k < step.idx.length; k++) S.manualMask[step.idx[k]] = step.prev[k];
+  const st = $("wandStatus");
+  if (st) st.textContent = wandHist.length ? ("رجّعنا خطوة — فاضل " + wandHist.length) : "رجّعنا كل خطوات الملقاط";
+  requestCut(true);
+  wandRefresh();
+}
+/* the wand image shows the cut source and paints the erased areas red */
+function wandRefresh() {
+  const img = $("wandImg");
+  if (!img || !S.work) return;
+  const w = S.work.width, h = S.work.height;
+  const c = cv(w, h), g = ctx2(c);
+  g.drawImage(S.work, 0, 0);
+  if (S.manualMask) {
+    const id = g.getImageData(0, 0, w, h);
+    const dd = id.data;
+    for (let i = 0; i < w * h; i++) {
+      if (S.manualMask[i] === 2) { dd[i * 4] = 226; dd[i * 4 + 1] = 64; dd[i * 4 + 2] = 64; dd[i * 4 + 3] = 255; }
+    }
+    g.putImageData(id, 0, 0);
+  }
+  img.src = c.toDataURL("image/jpeg", 0.8);
+}
+
 /* ================= photo path: upscale ================= */
 function neededPx(wCm, hCm, dpi) {
   return [Math.round(wCm / 2.54 * dpi), Math.round(hCm / 2.54 * dpi)];
@@ -2514,7 +2597,7 @@ function wire() {
   $("tol").oninput = () => { S.tol = +$("tol").value; $("tolVal").textContent = S.tol; recomputeCutSoon(); };
   $("feather").oninput = () => { S.feather = +$("feather").value; $("featherVal").textContent = S.feather.toFixed(1); recomputeCutSoon(); };
   $("innerBg").onchange = () => { S.innerBg = $("innerBg").value; requestCut(); };
-  $("btnCutReset").onclick = () => { S.manualMask = null; S.tol = 28; S.innerBg = "auto"; $("tol").value = 28; $("tolVal").textContent = 28; $("innerBg").value = "auto"; requestCut(); };
+  $("btnCutReset").onclick = () => { S.manualMask = null; wandHist = []; const ws = $("wandStatus"); if (ws) ws.textContent = ""; if (!$("wandBox").classList.contains("hidden")) wandRefresh(); S.tol = 28; S.innerBg = "auto"; $("tol").value = 28; $("tolVal").textContent = 28; $("innerBg").value = "auto"; requestCut(); };
   bindCrop();
   bindQuad();
   bindManage();
@@ -2525,6 +2608,24 @@ function wire() {
     const open = box.classList.toggle("hidden");
     if (!open) $("brushImg").src = S.work.toDataURL("image/jpeg", 0.85);
   };
+  $("btnWand").onclick = () => {
+    const box = $("wandBox"), b = $("btnWand");
+    const hidden = box.classList.toggle("hidden");
+    // the tool has to look switched on, without touching the page's stylesheet
+    if (hidden) { b.style.background = ""; b.style.color = ""; b.textContent = "ملقاط (عصا سحرية)"; }
+    else { b.style.background = "#2b6cb0"; b.style.color = "#fff"; b.textContent = "الملقاط شغال — دوس على الصورة"; wandRefresh(); $("wandStatus").textContent = ""; }
+  };
+  $("wandTol").oninput = () => { wandTol = +$("wandTol").value; $("wandTolVal").textContent = wandTol; };
+  $("wandMode").onchange = () => { wandMode = $("wandMode").value; };
+  $("btnWandUndo").onclick = wandUndo;
+  {
+    const wi = $("wandImg");
+    let wdown = false;
+    const go = (e) => { if (!wdown) return; const p = e.touches ? e.touches[0] : e; wandApply(p.clientX, p.clientY); e.preventDefault(); };
+    wi.addEventListener("pointerdown", (e) => { wdown = true; go(e); });
+    wi.addEventListener("pointermove", go);
+    window.addEventListener("pointerup", () => { wdown = false; });
+  }
   $("brushSize").oninput = () => { brushSize = +$("brushSize").value; };
   $("brushMode").onchange = () => { brushMode = $("brushMode").value; };
   const bi = $("brushImg");
