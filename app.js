@@ -699,13 +699,62 @@ function show(id) {
   // the mockup card measures 0 wide until it is shown: redraw once it is
   if (id === "c-mock" && S.design) requestAnimationFrame(() => drawMock());
 }
+/* one button at the end of the flow: keep the design in the film, then go back
+   to the paths so the next design starts clean. the film is never cleared. */
+function saveDesignToFilm() {
+  if (!S.design) return false;
+  const item = {
+    id: "d" + Date.now() + Math.round(Math.random() * 999),
+    kind: S.mode === "vector" ? "vector" : "raster",
+    svg: S.mode === "vector" ? S.svg : null,
+    raster: S.mode === "vector" ? null : (S.photoUp || S.cut),
+    wCm: S.design.wCm, hCm: S.design.hCm,
+    sizeName: S.size, place: S.place, copies: 1,
+    pxW: S.design.pxW, pxH: S.design.pxH,
+    realCm: [S.design.wCm, S.design.hCm],
+    sizing: "real",
+    thumb: $("designPreview").src,
+  };
+  const before = S.film.length;
+  S.film.push(item);
+  renderFilm();
+  updateFilmCount();
+  saveSoon();
+  return S.film.length === before + 1;
+}
+function backToPaths() {
+  S.mode = null;
+  S.clientPath = false;
+  for (const id of ["c-upload", "c-client", "c-cut", "c-photo", "c-vector", "c-size", "c-mock", "c-film", "c-manage"]) {
+    const c = $(id);
+    if (c) c.classList.add("hidden");
+  }
+  ["modePhoto", "modeVector", "modeClient"].forEach((id) => {
+    const b = $(id);
+    if (b) b.setAttribute("aria-pressed", "false");
+  });
+  const mb = $("modeBadge");
+  if (mb) mb.classList.add("hidden");
+  show("c-mode");
+  labelNext();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+function finishAndStartNew() {
+  if (!S.design) { toast("لسه مفيش تصميم جاهز تحفظه"); return; }
+  const ok = saveDesignToFilm();
+  const n = S.film.length;
+  addAnotherDesign();
+  backToPaths();
+  toast(ok ? ("التصميم اتحفظ في الفيلم (" + n + (n === 1 ? " تصميم" : " تصاميم") + ") — ابدأ تصميم جديد") : "مش قادر أحفظ التصميم — جرّب تاني");
+}
+
 function nextCard() {
   if (!S.mode) { toast("اختار المسار الأول"); return; }
   if (!S.cut) { toast("ارفع صورة التصميم الأول"); $("c-upload").scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   const order = stepOrder();
   const at = order.indexOf(S.activeStep);
   const next = order[at + 1];
-  if (!next) { toast("انت في آخر خطوة — نزّل الفيلم أو ابدأ تصميم جديد"); return; }
+  if (!next) { finishAndStartNew(); return; }
   setActiveStep(next);
   $(next).scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -717,7 +766,7 @@ function labelNext() {
   const order = stepOrder();
   const at = order.indexOf(S.activeStep);
   const next = order[at + 1];
-  b.textContent = next ? `التالي: ${STEP_TITLE[next]}` : "انت في آخر خطوة";
+  b.textContent = next ? `التالي: ${STEP_TITLE[next]}` : "احفظ التصميم وابدأ جديد";
 }
 
 /* ================= mode ================= */
