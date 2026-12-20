@@ -800,6 +800,9 @@ async function rectifyClient() {
     }
   }
   g.putImageData(id, 0, 0);
+  /* the outer ring is the fabric margin, so it carries the garment colour that
+     the shadow remover compares against */
+  S.garment = ringColor(g, ow, oh);
   S.src = out;
   S.srcId = ++srcSeq;
   S.srcBmpSent = false;
@@ -809,9 +812,86 @@ async function rectifyClient() {
   show("c-cut");
   await requestCut();
   afterCut();
+  clientShadowBtn();
   $("c-cut").scrollIntoView({ behavior: "smooth", block: "start" });
   toast("التصميم اتفرد — كمّل التنضيف بالملقاط أو الفرشاة");
 }
+/* ================= path 3: taking the fabric shadow out ================= */
+function rgb2hsv(r, g2, b2) {
+  r /= 255; g2 /= 255; b2 /= 255;
+  const mx = Math.max(r, g2, b2), mn = Math.min(r, g2, b2), df = mx - mn;
+  let hh = 0;
+  if (df) {
+    if (mx === r) hh = ((g2 - b2) / df) % 6;
+    else if (mx === g2) hh = (b2 - r) / df + 2;
+    else hh = (r - g2) / df + 4;
+    hh *= 60;
+    if (hh < 0) hh += 360;
+  }
+  return [hh, mx ? df / mx : 0, mx];
+}
+function ringColor(g, w, h) {
+  const pad = Math.max(4, Math.round(Math.min(w, h) * 0.05));
+  const d = g.getImageData(0, 0, w, h).data;
+  const acc = [[], [], []];
+  const push = (x, y) => {
+    const p = (y * w + x) * 4;
+    if (d[p + 3] < 200) return;
+    acc[0].push(d[p]); acc[1].push(d[p + 1]); acc[2].push(d[p + 2]);
+  };
+  for (let x = 0; x < w; x++) for (let y = 0; y < pad; y++) { push(x, y); push(x, h - 1 - y); }
+  for (let y = 0; y < h; y++) for (let x = 0; x < pad; x++) { push(x, y); push(w - 1 - x, y); }
+  const med = (a) => { a.sort((p, q) => p - q); return a[Math.floor(a.length / 2)] || 0; };
+  return [med(acc[0]), med(acc[1]), med(acc[2])];
+}
+function shadowMask() {
+  if (!S.work) return;
+  if (!S.garment) { toast("شيل الظل بيشتغل في مسار صورة العميل بس"); return; }
+  const gc = S.garment;
+  const gh = rgb2hsv(gc[0], gc[1], gc[2]);
+  if (gh[2] < 0.22) { toast("القماش غامق جدًا — استخدم الملقاط على الظل"); return; }
+  const w = S.work.width, h = S.work.height;
+  const d = dataOf(S.work);
+  const idx = [];
+  for (let i = 0; i < w * h; i++) {
+    const p = i * 4;
+    if (d[p + 3] < 40) continue;
+    const hv = rgb2hsv(d[p], d[p + 1], d[p + 2]);
+    let dh = Math.abs(hv[0] - gh[0]);
+    if (dh > 180) dh = 360 - dh;
+    const ratio = hv[2] / Math.max(0.02, gh[2]);
+    if (dh <= 26 && Math.abs(hv[1] - gh[1]) <= 0.22 && ratio >= 0.22 && ratio <= 0.93) idx.push(i);
+  }
+  if (!idx.length) { toast("مفيش ظل باين في القص"); return; }
+  if (!S.manualMask) S.manualMask = new Uint8Array(w * h);
+  const prev = new Uint8Array(idx.length);
+  let changed = 0;
+  for (let k = 0; k < idx.length; k++) {
+    const i = idx[k];
+    prev[k] = S.manualMask[i];
+    if (prev[k] !== 2) changed++;
+    S.manualMask[i] = 2;
+  }
+  if (!changed) { toast("الظل متشال خلاص"); return; }
+  wandHist.push({ idx: Int32Array.from(idx), prev });
+  if (wandHist.length > 20) wandHist.shift();
+  toast("اتشال الظل: " + changed.toLocaleString("en-US") + " بكسل");
+  requestCut(true);
+  const wb = $("wandBox");
+  if (wb && !wb.classList.contains("hidden")) wandRefresh();
+}
+function clientShadowBtn() {
+  if (!S.clientPath) return;
+  const row = document.querySelector("#c-cut .row");
+  if (!row || $("btnShadow")) return;
+  const b = document.createElement("button");
+  b.className = "ghost small";
+  b.id = "btnShadow";
+  b.textContent = "امسح الظل";
+  b.onclick = shadowMask;
+  row.appendChild(b);
+}
+
 function bindClient() {
   $("btnClientPick").onclick = () => $("fileClient").click();
   $("fileClient").onchange = async (e) => {
