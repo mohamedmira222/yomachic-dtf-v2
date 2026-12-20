@@ -1,0 +1,1922 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17161a">
+<title>يوما شيك — استوديو DTF v2</title>
+<style>:root{
+  --ink:#17161a; --ink2:#6a6560; --line:#e6e1dc; --bg:#f6f2ef; --card:#fff;
+  --teal:#2f7f6d; --red:#b3352a; --gold:#b98a2f; --radius:18px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Segoe UI",system-ui,-apple-system,"Noto Kufi Arabic",Tahoma,sans-serif}
+body{font-size:16px;line-height:1.65;padding:0 0 96px;overflow-x:hidden}
+header{padding:16px 16px 8px;display:flex;align-items:center;gap:10px;max-width:820px;margin:0 auto}
+.logo{width:38px;height:38px;border-radius:12px;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px;flex:0 0 auto}
+header h1{font-size:17px;margin:0;font-weight:700}
+header p{margin:0;font-size:12px;color:var(--ink2)}
+main{padding:0 12px;max-width:820px;margin:0 auto}
+.card{background:var(--card);border-radius:var(--radius);padding:14px;margin:10px 0;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.card h2{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.card h2 .t{flex:1 1 auto;min-width:0}
+.card h2 .badge2{font-size:11px;font-weight:600;color:#fff;background:var(--teal);border-radius:999px;padding:2px 8px}
+.step{width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;display:grid;place-items:center;flex:0 0 auto}
+.hint{font-size:13px;color:var(--ink2);margin:8px 0 0}
+.hint b{color:var(--ink)}
+button{font-family:inherit;font-size:16px;border:0;border-radius:14px;padding:13px 15px;min-height:48px;width:100%;cursor:pointer;color:var(--ink);background:#efeae6}
+button.primary{background:var(--ink);color:#fff;font-weight:600}
+button.teal{background:var(--teal);color:#fff;font-weight:600}
+button.small{min-height:42px;font-size:14px;padding:9px 11px;border-radius:12px}
+button:disabled{opacity:.45}
+button.ghost{background:#efeae6;font-weight:600}
+input[type=file]{display:none}
+input[type=number],input[type=text],select{width:100%;font-family:inherit;font-size:16px;padding:11px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
+input[type=range]{width:100%}
+input[type=color]{width:100%;height:44px;border:1px solid var(--line);border-radius:12px;background:#fff;padding:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1 1 140px}
+label.f{display:block;font-size:13px;color:var(--ink2);margin:10px 0 5px}
+.drop{border:2px dashed #d9d2cc;border-radius:14px;padding:20px;text-align:center;color:var(--ink2);font-size:14px}
+.modes{display:grid;grid-template-columns:1fr;gap:10px}
+.mode{text-align:right;border:2px solid var(--line);border-radius:16px;padding:14px;background:#fff;cursor:pointer;min-height:auto}
+.mode[aria-pressed=true]{border-color:var(--teal);background:#f2f9f6}
+.mode b{display:block;font-size:15px;margin-bottom:2px}
+.mode span{display:block;font-size:12.5px;color:var(--ink2);line-height:1.5}
+.thumb{position:relative;border-radius:14px;overflow:hidden;display:grid;place-items:center;min-height:110px;background:#111}
+.thumb img,.thumb canvas{width:100%;display:block}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pair figure{margin:0}
+.pair figcaption{font-size:12px;color:var(--ink2);text-align:center;margin-top:4px}
+.swatches{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.sw{width:38px;height:38px;border-radius:11px;border:2px solid #ddd;cursor:pointer;padding:0;min-height:38px;background:#fff}
+.sw[aria-pressed=true]{border-color:#111;box-shadow:0 0 0 2px #fff inset}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-top:10px}
+.stat{flex:1 1 92px;background:#faf7f5;border-radius:12px;padding:9px}
+.stat b{display:block;font-size:16px}
+.stat span{font-size:11.5px;color:var(--ink2)}
+.stat b+span{margin-top:2px}
+.err{background:#fdecea;color:#8b2a20;border-radius:12px;padding:11px;font-size:13px}
+.ok{background:#eaf5f1;color:#1f5e50;border-radius:12px;padding:11px;font-size:13px}
+.note{background:#f4f1ee;border-radius:12px;padding:11px;font-size:13px;color:var(--ink2)}
+.hidden{display:none!important}
+footer{position:fixed;inset-inline:0;bottom:0;background:#fffdfb;border-top:1px solid var(--line);
+  padding:9px 12px calc(9px + env(safe-area-inset-bottom));display:flex;gap:10px;max-width:820px;margin:0 auto;z-index:9}
+footer button{flex:1}
+details{margin-top:10px}
+summary{font-size:13.5px;color:var(--ink2);cursor:pointer;padding:5px 0}
+.pal{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.palrow{display:flex;align-items:center;gap:8px;background:#faf7f5;border-radius:12px;padding:7px 8px}
+.palrow input[type=color]{width:42px;height:38px;flex:0 0 auto;padding:2px}
+.palrow .pct{font-size:12px;color:var(--ink2);min-width:44px;text-align:center;direction:ltr}
+.palrow select{font-size:13px;padding:7px;border-radius:9px;flex:1 1 70px;min-width:0}
+.palrow button{width:auto;min-height:36px;font-size:12.5px;padding:6px 9px;border-radius:9px;flex:0 0 auto}
+.film-item{display:flex;gap:9px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.film-item:last-child{border-bottom:0}
+.film-item .mini{width:50px;height:50px;border-radius:10px;background:#111;display:grid;place-items:center;overflow:hidden;flex:0 0 auto}
+.film-item .mini img{max-width:100%;max-height:100%}
+.film-item .meta{flex:1 1 110px;font-size:12.5px;min-width:0}
+.film-item .meta b{display:block;font-size:13.5px}
+.film-item .ctl{display:flex;gap:6px;align-items:center;flex:1 1 100%;font-size:12px}
+.film-item .ctl input{font-size:13px;padding:6px;border-radius:9px}
+.film-item .ctl select{font-size:12.5px;padding:6px;border-radius:9px}
+.film-item .del{width:34px;height:34px;min-height:34px;border-radius:10px;background:#f3eeea;font-size:14px;flex:0 0 auto;padding:0}
+.sheet-wrap{background:#111;border-radius:14px;padding:6px;margin-top:10px;overflow:auto}
+.sheet-wrap img{width:100%;display:block;border-radius:10px;background:#fff}
+.spinner{width:16px;height:16px;border:2px solid #fff6;border-top-color:#fff;border-radius:50%;display:inline-block;animation:sp .8s linear infinite;vertical-align:-3px;margin-inline-end:7px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.mock-wrap{position:relative;touch-action:none;border-radius:14px;overflow:hidden;background:#eee}
+.mock-wrap img{display:block;width:100%}
+.mock-box{position:absolute;border:1.5px dashed rgba(255,255,255,.75);box-shadow:0 0 0 1px rgba(0,0,0,.25);cursor:move}
+.mock-box .h{position:absolute;width:22px;height:22px;border-radius:50%;background:#fff;border:2px solid var(--teal);right:-11px;bottom:-11px;cursor:nwse-resize}
+.mock-box .tag{position:absolute;top:-22px;right:0;background:rgba(0,0,0,.6);color:#fff;font-size:10px;padding:1px 6px;border-radius:6px;white-space:nowrap;direction:ltr;unicode-bidi:isolate}
+.chips{display:flex;gap:8px;overflow:auto;padding:2px 0 4px}
+.chip{flex:0 0 auto;width:auto;min-height:40px;font-size:13px;padding:8px 12px;border-radius:999px;background:#efeae6;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--ink);color:#fff}
+.thumbs{display:flex;gap:8px;overflow:auto;padding:2px 0}
+.mthumb{flex:0 0 auto;width:74px;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;padding:0;min-height:auto}
+.mthumb[aria-pressed=true]{border-color:var(--teal)}
+.mthumb img{width:100%;display:block}
+.mthumb span{display:block;font-size:10px;padding:2px 0;color:var(--ink2)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.zoomwrap{overflow:auto;background:#111;border-radius:12px;margin-top:8px}
+.zoomwrap canvas{display:block;image-rendering:pixelated}
+.kv{font-size:12.5px;color:var(--ink2);margin:6px 0 0}
+.kv b{color:var(--ink)}
+table.areas{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}
+table.areas th,table.areas td{border-bottom:1px solid var(--line);padding:5px 3px;text-align:center}
+table.areas th{color:var(--ink2);font-weight:600;font-size:11.5px}
+table.areas input{width:60px;padding:5px;font-size:13px;text-align:center;border-radius:8px}
+
+.card.collapsed > *:not(h2){display:none}
+.card.collapsed{opacity:.75}
+.card.collapsed h2{margin:0}
+.card h2 .step{flex:0 0 auto}
+.stepbar{position:sticky;top:0;z-index:20;background:var(--card);border-radius:999px;padding:8px 14px;margin:8px 0 2px;display:flex;gap:8px;align-items:center;font-size:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.stepbar b{font-size:12px}
+.stepbar span{color:var(--ink2)}
+.stat b,.stat span,[data-num]{direction:ltr;unicode-bidi:isolate}
+.stat b{display:block;white-space:nowrap;font-size:15px}
+.stat span{display:block;white-space:nowrap}
+.stat b{padding-inline-end:3px}
+@media (max-width:420px){
+  .stats{grid-template-columns:1fr 1fr}
+  .row{flex-direction:column}
+  .row>*{flex:1 1 auto;width:100%}
+  .card{padding:12px}
+}
+
+/* ---------- progress overlay (work runs in a worker, this shows the truth) ---------- */
+.busy{position:fixed;inset:0;z-index:80;background:#17161a99;backdrop-filter:blur(2px);display:grid;place-items:center;padding:20px}
+.busy-box{background:#fff;border-radius:16px;padding:16px 18px;width:100%;max-width:360px;box-shadow:0 18px 50px #0005}
+.busy-label{font-size:14px;font-weight:700;color:var(--ink);margin-bottom:10px;line-height:1.5}
+.busy-bar{height:10px;border-radius:99px;background:#e9e4df;overflow:hidden}
+.busy-bar i{display:block;height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#2b6cb0,#2c7a6b);transition:width .18s linear}
+.busy-foot{display:flex;justify-content:space-between;margin-top:8px;font-size:12.5px;color:var(--ink2)}
+.busy-foot span[data-num]{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+
+/* crop the design out of a photo of a garment */
+.crop-wrap{position:relative;display:inline-block;max-width:100%;line-height:0;touch-action:none}
+.crop-wrap img{max-width:100%;display:block;border-radius:10px}
+.crop-rect{position:absolute;border:2px dashed #2b6cb0;background:#2b6cb022;box-shadow:0 0 0 9999px #00000055;cursor:move}
+.crop-rect i{position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid #2b6cb0;right:-9px;bottom:-9px;cursor:nwse-resize}
+
+/* four corners: the print panel of a photo the user uploads is not a rectangle */
+.quad-wrap{position:relative;display:inline-block;max-width:100%;line-height:0;touch-action:none}
+.quad-wrap img{max-width:100%;display:block;border-radius:10px}
+.quad-wrap .qdot{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:#fff;border:3px solid #2b6cb0;cursor:grab;box-shadow:0 2px 6px #0006}
+
+/* ---------- film manager ---------- */
+.mng-list{display:grid;grid-template-columns:1fr;gap:8px;margin-top:10px}
+.mng-item{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center;background:#faf7f5;border-radius:12px;padding:8px}
+.mng-item .thumb{width:64px;height:64px;min-height:64px;flex:0 0 auto;background:#111;border-radius:10px}
+.mng-item .thumb img{max-width:100%;max-height:100%;object-fit:contain}
+.mng-meta{flex:1 1 auto;min-width:0;font-size:12.5px;line-height:1.5}
+.mng-meta b{display:block;font-size:13.5px}
+.mng-ctl{grid-column:1/-1;display:flex;flex-direction:column;gap:6px}
+.mng-r{display:flex;gap:6px;align-items:center;width:100%}
+.mng-r .mode{flex:1 1 auto;min-width:0;max-width:190px;font-size:12.5px;padding:6px 4px}
+.mng-r .hsz{width:76px;flex:0 0 auto;font-size:12.5px;padding:6px 4px}
+.mng-cm{color:var(--ink2);font-size:12px}
+.mng-note{font-size:11px;line-height:1.5;color:var(--ink2)}
+.dsz{margin-top:10px;background:#faf7f5;border-radius:12px;padding:8px 10px}
+.dsz summary{font-size:13px;font-weight:700;cursor:pointer;list-style:none}
+.dsz summary::-webkit-details-marker{display:none}
+.dsz summary:before{content:"▸";display:inline-block;margin-inline-end:6px;color:var(--ink2)}
+.dsz[open] summary:before{content:"▾"}
+.dsz[open] summary{margin-bottom:6px}
+.dsz-row{display:grid;grid-template-columns:46px 1fr 1fr;gap:6px;align-items:center;padding:2px 0}
+.dsz-head{font-size:11px;color:var(--ink2)}
+.dsz-row input{width:50px;text-align:center;direction:ltr;font-size:12.5px;padding:5px 2px}
+.mng-size{display:flex;align-items:center;gap:4px;direction:ltr}
+.mng-size i{font-style:normal;color:var(--ink2);font-size:12px}
+.mng-ctl button{width:34px;height:34px;padding:0;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:14px}
+.mng-ctl input{width:62px;text-align:center;direction:ltr;font-size:13px;padding:6px 4px}
+.mng-ctl .del{color:#8b2a20}
+.film-preview{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.film-preview img{display:block;width:100%;height:auto}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">YC</div>
+  <div><h1>استوديو DTF <span style="font-size:11px;color:var(--ink2)">v2</span></h1><p>من صورة التصميم لفيلم ٥٨ سم جاهز للطباعة</p></div>
+  <button class="ghost small" id="btnManage" style="margin-inline-start:auto;white-space:nowrap">إدارة الفيلم</button>
+</header>
+
+<main>
+  <div class="stepbar hidden" id="stepBar"></div>
+  <!-- 1) المسار -->
+  <div class="card" id="c-mode">
+    <h2><span class="step">1</span> <span class="t">اختار مسار الشغل</span></h2>
+    <div class="modes">
+      <button class="mode" id="modePhoto" aria-pressed="false">
+        <b>مسار ١ — صورة عادية</b>
+        <span>تصميم بألوان كتير أو تدرّجات (صورة/سكرين شوت). بنشيل الخلفية ونرفع الجودة لأقصى درجة ممكنة.</span>
+      </button>
+      <button class="mode" id="modeVector" aria-pressed="false">
+        <b>مسار ٢ — ألوان محددة (لحد ٦ ألوان)</b>
+        <span>لوجو أو تصميم بلون واحد أو ألوان مسطّحة. بنشيل الخلفية، نحوّله فيكتور، ونغيّر أو ندمج الألوان.</span>
+      </button>
+    </div>
+    <p class="hint" id="modeHint">المسار بيحدّد اللي بعده. تقدر تغيّره في أي وقت، والصور مش بتترفع لأي سيرفر — كل الحساب على جهازك.</p>
+  </div>
+
+  <!-- 2) الصورة -->
+  <div class="card hidden" id="c-upload">
+    <h2><span class="step">2</span> <span class="t">ارفع صورة التصميم</span> <span class="badge2 hidden" id="modeBadge"></span></h2>
+    <div class="drop" id="drop">صورة التصميم — من الكاميرا أو من المعرض<br><span style="font-size:12px">على خلفية بيضاء، سوداء، أو صورة على هودي</span></div>
+    <button class="primary" style="margin-top:12px" id="btnPick">اختار صورة</button>
+    <button class="ghost small" style="margin-top:8px" id="btnDemo">جرّب على صورة نموذج</button>
+    <input type="file" id="file" accept="image/*">
+    <p class="hint">بنقرا الخلفية من حواف الصورة ونشيلها. لو الصورة نفسها PNG بخلفية شفافة، بنسيبها زي ما هي.</p>
+  </div>
+
+  <!-- 3) القص -->
+  <div class="card hidden" id="c-cut">
+    <h2><span class="step">3</span> <span class="t">الخلفية اتشالت</span></h2>
+    <div class="pair">
+      <figure><div class="thumb" style="background:#fff"><img id="cutWhite" alt="على خلفية بيضاء"></div><figcaption>على أبيض</figcaption></figure>
+      <figure><div class="thumb" style="background:#000"><img id="cutBlack" alt="على خلفية سوداء"></div><figcaption>على أسود</figcaption></figure>
+    </div>
+    <p class="hint" id="cutInfo"></p>
+    <div class="row" style="margin-top:8px">
+      <button class="ghost small" id="btnCrop">اقص حوالين التصميم</button>
+      <button class="ghost small" id="btnBrush">ظبط يدوي بالفرشاة</button>
+      <button class="ghost small" id="btnCutReset">رجّع القص التلقائي</button>
+    </div>
+    <div id="cropBox" class="hidden" style="margin-top:10px">
+      <p class="hint">اسحب المستطيل على المنطقة اللي فيها التصميم بس (لو الصورة صورة هودي أو موديل). التصميم اللي بره المستطيل بيتشال.</p>
+      <div class="thumb" style="background:#f3eeea;padding:6px">
+        <div class="crop-wrap" id="cropWrap">
+          <img id="cropImg" alt="اختار منطقة التصميم">
+          <div class="crop-rect" id="cropRect"><i class="crop-handle" id="cropHandle"></i></div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="primary small" id="btnCropApply">اشتغل على المنطقة دي</button>
+        <button class="ghost small" id="btnCropFull">رجّع الصورة كلها</button>
+      </div>
+    </div>
+    <div id="brushBox" class="hidden" style="margin-top:10px">
+      <div class="thumb" style="background:#f3eeea;padding:6px"><img id="brushImg" alt="تعديل يدوي"></div>
+      <div class="row" style="margin-top:8px">
+        <div><label class="f">حجم الفرشاة</label><input type="range" id="brushSize" min="8" max="90" value="34"></div>
+        <div><label class="f">الوضع</label>
+          <select id="brushMode"><option value="erase">امسح</option><option value="restore">رجّع</option></select>
+        </div>
+      </div>
+      <p class="hint">اسحب بإصبعك على الصورة. «امسح» بيشيل حتة من التصميم، و«رجّع» بيرجّعها.</p>
+    </div>
+    <details open>
+      <summary>إعدادات القص</summary>
+      <label class="f">حساسية القص — <span id="tolVal">28</span></label>
+      <input type="range" id="tol" min="6" max="70" value="28">
+      <label class="f">تنعيم الحواف — <span id="featherVal">1.2</span> بكسل</label>
+      <input type="range" id="feather" min="0" max="4" step="0.2" value="1.2">
+      <label class="f">الخلفية اللي جوّه التصميم</label>
+      <select id="innerBg">
+        <option value="auto" selected>تلقائي (أسود: تتشال، أبيض: تتسيب)</option>
+        <option value="punch">تتشال (خلفية شفافة جوّه التصميم)</option>
+        <option value="keep">تتسيب (تبقى جزء من التصميم)</option>
+      </select>
+    </details>
+  </div>
+
+  <!-- 4) مسار ١: الجودة -->
+  <div class="card hidden" id="c-photo">
+    <h2><span class="step">4</span> <span class="t">رفع الجودة</span></h2>
+    <p class="hint" id="photoInfo"></p>
+    <div class="row" style="margin-top:8px">
+      <div><label class="f">الجودة المطلوبة</label>
+        <select id="qTarget">
+          <option value="300" selected>٣٠٠ DPI (الافتراضي للطبع)</option>
+          <option value="200">٢٠٠ DPI (أخف للموبايل)</option>
+        </select>
+      </div>
+      <div><label class="f">حدّة الحواف</label>
+        <select id="qSharp">
+          <option value="0.45">متوسطة</option>
+          <option value="0.7" selected>عالية</option>
+          <option value="1">أقصى</option>
+        </select>
+      </div>
+    </div>
+    <button class="teal" style="margin-top:10px" id="btnUpscale">ارفع الجودة لأقصى درجة</button>
+    <div id="upOut"></div>
+    <button class="primary" style="margin-top:10px" id="btnToManagerPhoto">أضف التصميم للفيلم</button>
+    <p class="hint">بيضيف التصميم على نفس الفيلم اللي في إدارة الفيلم — بنفس المقاس والشفافية ومن غير أي معالجة تانية — ولو مفيش فيلم شغال يبدأ واحد جديد بعرض ٥٨ سم.</p>
+    <details style="margin-top:10px">
+      <summary>ليه ممكن الصورة ماتوصلش لـ٣٠٠ DPI؟</summary>
+      <p class="hint">الرفع بيكبّر الصورة ويحدّد الحواف، بس مش بيخلق تفاصيل مش موجودة في الأصل. لو الرقم اللي فوق أصغر من المطلوب بكتير، الأفضل تطلب صورة أكبر من العميل، أو تستخدم المسار ٢ (فيكتور) لو التصميم ألوان مسطّحة.</p>
+    </details>
+  </div>
+
+  <!-- 5) مسار ٢: الفيكتور -->
+  <div class="card hidden" id="c-vector">
+    <h2><span class="step">4</span> <span class="t">تحويل لفيكتور وتعديل الألوان</span></h2>
+    <label class="f">عدد الألوان غير الأبيض — <span id="kVal">4</span> (الحد الأقصى ٦، والأبيض بيتحسب لوحده)</label>
+    <input type="range" id="kColors" min="1" max="6" value="4">
+    <p class="hint">لو التصميم فيه أبيض، الأبيض بيطلع في لوحة الألوان لوحده فوق عدد الألوان اللي تختاره، وأي لون أقل من ١٪ من الحبر بيندمج في أقرب لون ليه.</p>
+    <div class="pal" id="palette"></div>
+    <div class="row" style="margin-top:10px">
+      <div><label class="f">دمج لون في لون</label>
+        <select id="mergeFrom"></select>
+      </div>
+      <div style="flex:0 0 110px"><label class="f">&nbsp;</label>
+        <button class="ghost small" id="btnMerge">ادمج</button>
+      </div>
+    </div>
+    <label class="f">تنعيم الحواف — <span id="vsmoothVal">1</span></label>
+    <input type="range" id="vsmooth" min="0" max="3" step="1" value="1">
+    <button class="teal" style="margin-top:10px" id="btnVector">حوّل فيكتور</button>
+    <div id="vecOut"></div>
+    <button class="primary" style="margin-top:10px" id="btnToManagerVector">أضف التصميم للفيلم</button>
+    <p class="hint">بيضيف الفيكتور على نفس الفيلم اللي في إدارة الفيلم — بنفس المقاس والشفافية ومن غير أي معالجة تانية — ولو مفيش فيلم شغال يبدأ واحد جديد بعرض ٥٨ سم.</p>
+  </div>
+
+  <!-- 6) المقاس -->
+  <div class="card hidden" id="c-size">
+    <h2><span class="step">5</span> <span class="t">المقاس والمكان</span></h2>
+    <div class="row">
+      <div><label class="f">مقاس الهودي</label><select id="sizeSel"></select></div>
+      <div><label class="f">مكان الطباعة</label>
+        <select id="placeSel"><option value="front" selected>صدر (قدّام)</option><option value="back">ضهر</option></select>
+      </div>
+    </div>
+    <p class="hint" id="areaLine" style="margin:8px 0 2px"></p>
+    <label class="f">حجم التصميم (يدوي — العرض والطول بالسنتيمتر)</label>
+    <div class="row" id="customRow">
+      <div><label class="f">العرض (سم)</label><input type="number" id="cw" value="30" min="3" max="40" step="0.5"></div>
+      <div><label class="f">الطول (سم)</label><input type="number" id="ch" value="40" min="3" max="40" step="0.5"></div>
+    </div>
+    <p class="hint">الحد الأقصى ٤٠ سم في الاتجاهين (عرض المكبس). المقاس اللي هتكتبه هو اللي بيتطبع.</p>
+    <label class="f">أو اختار مقاس جاهز</label>
+    <select id="preset">
+      <option value="custom" selected>مقاس مخصص (اللي كتبته فوق)</option>
+      <option value="auto">على قد مساحة الطباعة</option>
+      <option value="30x40">٣٠ × ٤٠ سم</option>
+      <option value="26x34">٢٦ × ٣٤ سم</option>
+      <option value="22x29">٢٢ × ٢٩ سم</option>
+      <option value="14x18">١٤ × ١٨ سم</option>
+      <option value="9x11">لوجو صدر — ٩ × ١١ سم</option>
+    </select>
+    <div class="err hidden" id="areaWarn" style="margin-top:10px"></div>
+    <div class="stats" id="sizeStats"></div>
+    <div class="thumb" style="margin-top:12px;background:#111"><img id="designPreview" alt="معاينة التصميم"></div>
+    <div class="row" style="margin-top:8px">
+      <button class="ghost small" id="btnPrevWhite">شوف على أبيض</button>
+      <button class="ghost small" id="btnPrevBlack">شوف على أسود</button>
+    </div>
+    <details id="areasBox">
+      <summary>مساحات الطباعة لكل مقاس (قابلة للتعديل)</summary>
+      <p class="hint">دي المساحات المعتمدة لمقاساتك: الضهر ٥٥٪ من عرض الهودي بحد أقصى ٣٥ سم، وطوله = طول الهودي − ٣٢ سم؛ والصدر أضيق ٥ سم وبيبدأ فوق الجيب الكانجرو. الكل محدود بـ٤٠ × ٤٠ سم (حد المكبس). عدّل أي رقم والجهاز هيفضل فاكره.</p>
+      <div id="areasTable"></div>
+      <div class="err hidden" id="pressWarn" style="margin-top:8px"></div>
+      <button class="ghost small" style="margin-top:8px" id="btnAreasReset">رجّع الأرقام الأصلية</button>
+    </details>
+  </div>
+
+  <!-- 7) الموك اب -->
+  <div class="card hidden" id="c-mock">
+    <h2><span class="step">6</span> <span class="t">معاينة على موديل</span></h2>
+    <div class="thumbs" id="mockThumbs"></div>
+    <label class="f">لون الهودي</label>
+    <div class="swatches" id="mockSwatches"></div>
+    <div class="mock-wrap" id="mockWrap" style="margin-top:10px">
+      <img id="mockImg" alt="معاينة">
+      <div class="mock-box hidden" id="mockBox"><span class="tag" id="mockTag"></span><span class="h" id="mockHandle"></span></div>
+    </div>
+    <p class="hint" id="mockHint"></p>
+    <div class="row" style="margin-top:8px">
+      <button class="ghost small" id="btnMockReset">رجّع المكان الأصلي</button>
+      <button class="ghost small" id="btnSaveMock">نزّل المعاينة</button>
+    </div>
+    <div id="quadBox" class="hidden" style="margin-top:10px">
+      <p class="hint">اسحب النقط الأربعة على أركان منطقة الطباعة في الهدوم (فوق شمال، فوق يمين، تحت يمين، تحت شمال). التصميم هيتلزق على المستطيل ده بالظبط.</p>
+      <div class="thumb" style="background:#f3eeea;padding:6px">
+        <div class="quad-wrap" id="quadWrap">
+          <img id="quadImg" alt="حدد أركان الطباعة">
+          <i class="qdot" data-q="0"></i><i class="qdot" data-q="1"></i><i class="qdot" data-q="2"></i><i class="qdot" data-q="3"></i>
+        </div>
+      </div>
+    </div>
+    <button class="ghost small" id="btnQuad" style="margin-top:8px">حدد أركان منطقة الطباعة</button>
+    <label class="check" style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink2);margin-top:8px">
+      <input type="checkbox" id="mockStretch"> امدد التصميم على الأركان بالكامل (هياخد شكل الأركان مش نسبته)
+    </label>
+    <label class="f">أو ارفع صورة الموك اب بتاعتك</label>
+    <button class="ghost small" id="btnMockUpload">ارفع صورة موديل/هودي</button>
+    <input type="file" id="mockFile" accept="image/*">
+  </div>
+
+  <!-- 8) الفيلم -->
+  <div class="card hidden" id="c-film">
+    <h2><span class="step">7</span> <span class="t">فيلم ٥٨ سم</span></h2>
+    <button class="primary" id="btnAdd">أضف التصميم للفيلم</button>
+    <p class="hint" id="filmStatus"></p>
+    <div id="filmNext" class="row hidden" style="margin-top:8px">
+      <button class="ghost small" id="btnAddAnother">أضف تصميم تاني</button>
+      <button class="teal small" id="btnGoFilm">روح للفيلم</button>
+    </div>
+    <div id="filmList" style="margin-top:8px"></div>
+    <div class="row" style="margin-top:10px">
+      <div><label class="f">المسافة بين التصاميم (سم)</label><input type="number" id="gap" value="0.5" min="0" max="3" step="0.1"></div>
+      <div><label class="f">الدوران</label><select id="rot"><option value="1">مسموح (يوفر طول)</option><option value="0">ممنوع</option></select></div>
+    </div>
+    <label class="check" style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink2);margin-top:8px">
+      <input type="checkbox" id="cutLines"> خطوط قص على الفيلم (٥٨ سم ٣٠٠ DPI)
+    </label>
+    <button class="teal" style="margin-top:10px" id="btnNest">رتّب الفيلم ونزّل الملف</button>
+    <div id="nestOut"></div>
+  </div>
+
+  <!-- إدارة الفيلم: قسم مستقل، مش جزء من خطوات التعديل -->
+  <div class="card hidden" id="c-manage">
+    <h2><span class="step">★</span> <span class="t">إدارة الفيلم</span></h2>
+    <div class="stats" id="mngStats"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="primary small" id="mngAdd">أضف تصميم جاهز (صورة)</button>
+      <button class="ghost small" id="mngPdfBtn">أضف تصميم من PDF</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="teal small" id="mngNest">رتّب ونزّل PNG</button>
+      <button class="teal small" id="mngPdfOut">رتّب ونزّل PDF</button>
+    </div>
+    <input type="file" id="mngFile" accept="image/*" multiple>
+    <input type="file" id="mngPdf" accept="application/pdf,.pdf">
+    <div id="pdfPick" class="hidden"></div>
+    <p class="hint">التصميم بيتحط على الفيلم على طول بمقاس افتراضي — من غير قص ولا فيكتور. تقدر تعدّله بعدين من الخطوات العادية لو حبيت.</p>
+    <div id="mngPreview" style="margin-top:10px"></div>
+    <div id="mngList" class="mng-list"></div>
+    <details class="dsz" id="dszBox">
+      <summary>مقاسات الهودي القياسية (M–XXL)</summary>
+      <p class="hint">كل خانة عرض × طول بالسنتيمتر. أي رقم تعدّله هنا بيتطبّق على كل تصميم محدد على «مقاس الهودي» بنفس المقاس والمكان. التصميمات اللي على «المقاس الحقيقي» أو «يدوي» مش بتتأثر.</p>
+      <div id="dszTable"></div>
+    </details>
+    <div class="row" style="margin-top:10px">
+      <div><label class="f">المسافة بين التصاميم (سم)</label><input type="number" id="mngGap" value="0.5" min="0" max="3" step="0.1"></div>
+      <div><label class="f">الدوران</label><select id="mngRot"><option value="1">مسموح (يوفر طول)</option><option value="0">ممنوع</option></select></div>
+    </div>
+    <button class="ghost small" id="mngClear" style="margin-top:10px;color:#8b2a20">امسح كل التصاميم</button>
+    <p class="hint" id="mngHint"></p>
+  </div>
+</main>
+
+<footer>
+  <button class="ghost" id="btnReset">ابدأ من جديد</button>
+  <button class="primary" id="btnNext">التالي</button>
+</footer>
+<div id="busy" class="busy hidden" role="status" aria-live="polite">
+  <div class="busy-box">
+    <div class="busy-label" id="busyLabel">بنجهّز…</div>
+    <div class="busy-bar"><i id="busyBar"></i></div>
+    <div class="busy-foot"><span id="busyPct" data-num>0%</span><span id="busyNote" data-num></span></div>
+  </div>
+</div>
+<script id="workerSrc" type="text/plain">"use strict";
+const document = {
+  createElement(t) { if (t === "canvas") return new OffscreenCanvas(1, 1); throw new Error("worker: no " + t); },
+  getElementById() { return null; },
+  body: null,
+};
+
+/* ===== src_engine.js ===== */
+const DTFX_clamp = (v,a,b)=> v<a?a:(v>b?b:v);
+
+function DTFX_gaussKernel(sigma){
+  const r = Math.max(1, Math.ceil(sigma*3));
+  const k = new Float32Array(2*r+1); let s=0;
+  for(let i=-r;i<=r;i++){ const v=Math.exp(-(i*i)/(2*sigma*sigma)); k[i+r]=v; s+=v; }
+  for(let i=0;i<k.length;i++) k[i]/=s;
+  return {k, r};
+}
+function DTFX_blur1D(src, W, H, sigma, horizontal){
+  const {k,r}=DTFX_gaussKernel(sigma);
+  const out=new Float32Array(W*H);
+  if(horizontal){
+    for(let y=0;y<H;y++){ const row=y*W;
+      for(let x=0;x<W;x++){ let acc=0;
+        for(let i=-r;i<=r;i++){ const xx=DTFX_clamp(x+i,0,W-1); acc+=src[row+xx]*k[i+r]; }
+        out[row+x]=acc; } }
+  } else {
+    for(let y=0;y<H;y++){ const row=y*W;
+      for(let x=0;x<W;x++){ let acc=0;
+        for(let i=-r;i<=r;i++){ const yy=DTFX_clamp(y+i,0,H-1); acc+=src[yy*W+x]*k[i+r]; }
+        out[row+x]=acc; } }
+  }
+  return out;
+}
+function DTFX_blur(src,W,H,sigma){ return DTFX_blur1D(DTFX_blur1D(src,W,H,sigma,true),W,H,sigma,false); }
+
+// Coarse-grid normalized convolution: estimates a smooth field over the whole image
+// using only the "good" pixels, then bilinear-upsamples. ~20x faster than full-res.
+function DTFX_fieldEstimate(vals, weights, W, H, block){
+  const bw=Math.ceil(W/block), bh=Math.ceil(H/block);
+  const num=[new Float32Array(bw*bh),new Float32Array(bw*bh),new Float32Array(bw*bh)];
+  const den=new Float32Array(bw*bh);
+  for(let y=0;y<H;y++){ const by=(y/block)|0;
+    for(let x=0;x<W;x++){ const bx=(x/block)|0, bi=by*bw+bx, i=y*W+x, w=weights[i];
+      den[bi]+=w;
+      for(let c=0;c<3;c++) num[c][bi]+=vals[c][i]*w; } }
+  const sigma=Math.max(1.2, (0.06*Math.max(W,H))/block);
+  const denS=DTFX_blur(den,bw,bh,sigma);
+  const numS=num.map(a=>DTFX_blur(a,bw,bh,sigma));
+  const out=[new Float32Array(W*H),new Float32Array(W*H),new Float32Array(W*H)];
+  for(let y=0;y<H;y++){ const fy=(y/block)-0.5, y0=Math.floor(fy), ty=fy-y0;
+    const ya=DTFX_clamp(y0,0,bh-1), yb=DTFX_clamp(y0+1,0,bh-1);
+    for(let x=0;x<W;x++){ const fx=(x/block)-0.5, x0=Math.floor(fx), tx=fx-x0;
+      const xa=DTFX_clamp(x0,0,bw-1), xb=DTFX_clamp(x0+1,0,bw-1);
+      const i00=ya*bw+xa,i10=ya*bw+xb,i01=yb*bw+xa,i11=yb*bw+xb;
+      const w00=(1-tx)*(1-ty),w10=tx*(1-ty),w01=(1-tx)*ty,w11=tx*ty;
+      const d=denS[i00]*w00+denS[i10]*w10+denS[i01]*w01+denS[i11]*w11;
+      const idx=y*W+x;
+      for(let c=0;c<3;c++){
+        const n=numS[c][i00]*w00+numS[c][i10]*w10+numS[c][i01]*w01+numS[c][i11]*w11;
+        out[c][idx]= n/Math.max(d,1e-4);
+      } } }
+  return out;
+}
+
+function DTFX_kmeans(px, k, seeds, iters){
+  // px: array of [r,g,b]
+  const cent=seeds.slice(0,k).map(s=>s.slice());
+  const n=px.length;
+  const lab=new Uint8Array(n);
+  for(let it=0;it<iters;it++){
+    const sum=Array.from({length:k},()=>[0,0,0,0]);
+    for(let i=0;i<n;i++){
+      const p=px[i]; let best=0,bd=1e9;
+      for(let c=0;c<k;c++){ const q=cent[c];
+        const d=(p[0]-q[0])**2+(p[1]-q[1])**2+(p[2]-q[2])**2;
+        if(d<bd){bd=d;best=c;} }
+      lab[i]=best; const s=sum[best]; s[0]+=p[0]; s[1]+=p[1]; s[2]+=p[2]; s[3]++;
+    }
+    for(let c=0;c<k;c++) if(sum[c][3]>0){
+      cent[c][0]=sum[c][0]/sum[c][3]; cent[c][1]=sum[c][1]/sum[c][3]; cent[c][2]=sum[c][2]/sum[c][3];
+    }
+  }
+  return {cent,lab};
+}
+
+function DTFX_erodeOnce(mask,W,H){
+  const out=new Uint8Array(W*H);
+  for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){
+    const i=y*W+x;
+    out[i]= (mask[i]&&mask[i-1]&&mask[i+1]&&mask[i-W]&&mask[i+W])?1:0;
+  }
+  return out;
+}
+function DTFX_erode(mask,W,H,n){ let m=mask; for(let i=0;i<n;i++) m=DTFX_erodeOnce(m,W,H); return m; }
+
+// Marching squares on a binary mask -> closed polygons on the pixel grid.
+function DTFX_contours(mask,W,H,minLen){
+  const segs=[]; // [x1,y1,x2,y2] in doubled coords
+  const g=(x,y)=> (x<0||y<0||x>=W||y>=H)?0:mask[y*W+x];
+  for(let y=-1;y<H;y++) for(let x=-1;x<W;x++){
+    const tl=g(x,y), tr=g(x+1,y), br=g(x+1,y+1), bl=g(x,y+1);
+    const idx=tl|(tr<<1)|(br<<2)|(bl<<3);
+    if(idx===0||idx===15) continue;
+    const T=[2*x+1,2*y], R=[2*x+2,2*y+1], B=[2*x+1,2*y+2], L=[2*x,2*y+1];
+    const push=(a,b)=>segs.push([a[0],a[1],b[0],b[1]]);
+    switch(idx){
+      case 1: case 14: push(L,T); break;
+      case 2: case 13: push(T,R); break;
+      case 3: case 12: push(L,R); break;
+      case 4: case 11: push(R,B); break;
+      case 6: case 9:  push(T,B); break;
+      case 7: case 8:  push(L,B); break;
+      case 5: push(L,T); push(R,B); break;
+      case 10: push(T,R); push(B,L); break;
+    }
+  }
+  // stitch
+  const key=(x,y)=> x+','+y;
+  const map=new Map();
+  segs.forEach((s,i)=>{
+    const k1=key(s[0],s[1]), k2=key(s[2],s[3]);
+    if(!map.has(k1)) map.set(k1,[]); map.get(k1).push(i);
+    if(!map.has(k2)) map.set(k2,[]); map.get(k2).push(i);
+  });
+  const used=new Uint8Array(segs.length);
+  const polys=[];
+  for(let i=0;i<segs.length;i++){
+    if(used[i]) continue;
+    const s=segs[i]; used[i]=1;
+    const poly=[[s[0],s[1]],[s[2],s[3]]];
+    let cx=s[2], cy=s[3];
+    for(let guard=0;guard<segs.length+5;guard++){
+      const cand=map.get(key(cx,cy))||[];
+      let next=-1;
+      for(const j of cand){ if(!used[j]){ next=j; break; } }
+      if(next<0) break;
+      used[next]=1;
+      const t=segs[next];
+      const nx = (t[0]===cx&&t[1]===cy)? t[2] : t[0];
+      const ny = (t[0]===cx&&t[1]===cy)? t[3] : t[1];
+      cx=nx; cy=ny;
+      poly.push([cx,cy]);
+      if(cx===poly[0][0]&&cy===poly[0][1]) break;
+    }
+    if(poly.length>=minLen) polys.push(poly);
+  }
+  return polys;
+}
+
+function DTFX_dp(points, eps){
+  if(points.length<3) return points;
+  const out=[points[0]];
+  const stack=[[0,points.length-1]];
+  const keep=new Uint8Array(points.length); keep[0]=1; keep[points.length-1]=1;
+  while(stack.length){
+    const [a,b]=stack.pop();
+    if(b-a<2) continue;
+    const [x1,y1]=points[a],[x2,y2]=points[b];
+    const dx=x2-x1, dy=y2-y1, len=Math.hypot(dx,dy)||1e-9;
+    let best=-1, bd=eps;
+    for(let i=a+1;i<b;i++){
+      const [px,py]=points[i];
+      const d=Math.abs(dy*px-dx*py+x2*y1-y2*x1)/len;
+      if(d>bd){bd=d;best=i;}
+    }
+    if(best>0){ keep[best]=1; stack.push([a,best],[best,b]); }
+  }
+  for(let i=1;i<points.length-1;i++) if(keep[i]) out.push(points[i]);
+  out.push(points[points.length-1]);
+  return out;
+}
+
+
+function DTFX_smoothRing(pts, win){
+  if(win<=1||pts.length<win*2) return pts;
+  const n=pts.length, out=[];
+  for(let i=0;i<n;i++){
+    let sx=0,sy=0;
+    for(let j=-win;j<=win;j++){ const k=(i+j+n*4)%n; sx+=pts[k][0]; sy+=pts[k][1]; }
+    out.push([sx/(win*2+1), sy/(win*2+1)]);
+  }
+  return out;
+}
+function DTFX_catmullPath(pts){
+  const n=pts.length;
+  if(n<3) return '';
+  let d=`M${pts[0][0].toFixed(2)} ${pts[0][1].toFixed(2)}`;
+  for(let i=0;i<n;i++){
+    const p0=pts[(i-1+n)%n], p1=pts[i], p2=pts[(i+1)%n], p3=pts[(i+2)%n];
+    const c1x=p1[0]+(p2[0]-p0[0])/6, c1y=p1[1]+(p2[1]-p0[1])/6;
+    const c2x=p2[0]-(p3[0]-p1[0])/6, c2y=p2[1]-(p3[1]-p1[1])/6;
+    d+=`C${c1x.toFixed(2)} ${c1y.toFixed(2)} ${c2x.toFixed(2)} ${c2y.toFixed(2)} ${p2[0].toFixed(2)} ${p2[1].toFixed(2)}`;
+  }
+  return d+'Z';
+}
+
+
+// Auto "select subject": returns the ink mask (design pixels) for overlay + brush refinement.
+
+
+function DTFX_autoGarment(mx, sat, W, H){
+  const n=W*H;
+  const bright=new Uint8Array(n);
+  for(let i=0;i<n;i++) bright[i]=(mx[i]>0.55 && sat[i]<0.40)?1:0;
+  const seen=new Uint8Array(n); const stack=[]; let best=null;
+  for(let i=0;i<n;i++){
+    if(!bright[i]||seen[i]) continue;
+    stack.length=0; stack.push(i); seen[i]=1; const pix=[];
+    while(stack.length){
+      const p=stack.pop(); const px=p%W, py=(p-px)/W; pix.push(p);
+      for(const d of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nx2=px+d[0], ny2=py+d[1];
+        if(nx2<0||ny2<0||nx2>=W||ny2>=H) continue;
+        const q=ny2*W+nx2;
+        if(bright[q]&&!seen[q]){ seen[q]=1; stack.push(q); }
+      }
+    }
+    if(!best||pix.length>best.length) best=pix;
+  }
+  const g=new Uint8Array(n);
+  if(best) for(const p of best) g[p]=1;
+  const inv=new Uint8Array(n);
+  for(let i=0;i<n;i++) inv[i]=g[i]?0:1;
+  const q=[]; const vis=new Uint8Array(n);
+  for(let x=0;x<W;x++){ for(const y of [0,H-1]){ const i=y*W+x; if(inv[i]&&!vis[i]){vis[i]=1;q.push(i);} } }
+  for(let y=0;y<H;y++){ for(const x of [0,W-1]){ const i=y*W+x; if(inv[i]&&!vis[i]){vis[i]=1;q.push(i);} } }
+  while(q.length){
+    const p=q.pop(); const px=p%W, py=(p-px)/W;
+    for(const d of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx2=px+d[0], ny2=py+d[1];
+      if(nx2<0||ny2<0||nx2>=W||ny2>=H) continue;
+      const j=ny2*W+nx2;
+      if(inv[j]&&!vis[j]){ vis[j]=1; q.push(j); }
+    }
+  }
+  const out=new Uint8Array(n);
+  for(let i=0;i<n;i++) out[i]=(g[i]||!vis[i])?1:0;
+  return out;
+}
+
+function DTFX_filterToMainCluster(mask, W, H, grow, garment){
+  const n=W*H, seen=new Uint8Array(n), comps=[];
+  const stack=[];
+  for(let i=0;i<n;i++){
+    if(!mask[i]||seen[i]) continue;
+    stack.length=0; stack.push(i); seen[i]=1;
+    let minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9,cnt=0,sx=0,sy=0; const pix=[];
+    while(stack.length){
+      const p=stack.pop(); const px=p%W, py=(p-px)/W;
+      pix.push(p); cnt++; sx+=px; sy+=py;
+      if(px<minx)minx=px; if(px>maxx)maxx=px; if(py<miny)miny=py; if(py>maxy)maxy=py;
+      for(const d of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nx2=px+d[0], ny2=py+d[1];
+        if(nx2<0||ny2<0||nx2>=W||ny2>=H) continue;
+        const q=ny2*W+nx2;
+        if(mask[q]&&!seen[q]){ seen[q]=1; stack.push(q); }
+      }
+    }
+    let onGarment=0;
+    if(garment) for(const p of pix) if(garment[p]) onGarment++;
+    if(garment && onGarment/Math.max(1,cnt) < 0.70) continue;
+    comps.push({pix,cnt,cx:sx/cnt,cy:sy/cnt,minx,maxx,miny,maxy});
+  }
+  if(!comps.length) return {mask, bbox:[0,0,W-1,H-1]};
+  comps.sort((a,b)=>b.cnt-a.cnt);
+  const main=comps[0];
+  const bw=main.maxx-main.minx, bh=main.maxy-main.miny;
+  const g=grow===undefined?0.10:grow;
+  const gx0=main.minx-bw*g, gx1=main.maxx+bw*g, gy0=main.miny-bh*g, gy1=main.maxy+bh*g;
+  const out=new Uint8Array(n);
+  let minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;
+  for(const c of comps){
+    if(!(c.cx>=gx0&&c.cx<=gx1&&c.cy>=gy0&&c.cy<=gy1)) continue;
+    for(const p of c.pix) out[p]=1;
+    if(c.minx<minx)minx=c.minx; if(c.maxx>maxx)maxx=c.maxx;
+    if(c.miny<miny)miny=c.miny; if(c.maxy>maxy)maxy=c.maxy;
+  }
+  return {mask:out, bbox:[minx,miny,maxx,maxy]};
+}
+
+function DTFX_subjectMask(rgba, W, H, opts={}){
+  const n=W*H;
+  const r=new Float32Array(n), g=new Float32Array(n), b=new Float32Array(n);
+  for(let i=0;i<n;i++){ r[i]=rgba[i*4]/255; g[i]=rgba[i*4+1]/255; b[i]=rgba[i*4+2]/255; }
+  const mx=new Float32Array(n), sat=new Float32Array(n);
+  for(let i=0;i<n;i++){ const M=Math.max(r[i],g[i],b[i]), m=Math.min(r[i],g[i],b[i]);
+    mx[i]=M; sat[i]= M>0?(M-m)/M:0; }
+  const coarse=new Uint8Array(n);
+  for(let i=0;i<n;i++) coarse[i]=((sat[i]>0.25&&mx[i]>0.25)||mx[i]<0.55)?1:0;
+  const w=new Float32Array(n);
+  for(let i=0;i<n;i++) w[i]=coarse[i]?0:1;
+  const ill=DTFX_fieldEstimate([r,g,b],w,W,H,opts.block||8);
+  const fr=new Float32Array(n),fg=new Float32Array(n),fb=new Float32Array(n);
+  for(let i=0;i<n;i++){
+    fr[i]=Math.min(r[i]/Math.max(ill[0][i],1e-3),1.2);
+    fg[i]=Math.min(g[i]/Math.max(ill[1][i],1e-3),1.2);
+    fb[i]=Math.min(b[i]/Math.max(ill[2][i],1e-3),1.2);
+  }
+  const mask=new Uint8Array(n);
+  for(let i=0;i<n;i++){
+    const M=Math.max(fr[i],fg[i],fb[i]), m=Math.min(fr[i],fg[i],fb[i]);
+    const s= M>0?(M-m)/M:0;
+    mask[i]=((s>0.18&&M>0.15)||M<0.55)?1:0;
+  }
+  const sm=new Float32Array(n);
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    let acc=0,cnt=0;
+    for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){
+      const yy=y+dy,xx=x+dx; if(yy<0||xx<0||yy>=H||xx>=W) continue; acc+=mask[yy*W+xx]; cnt++;
+    }
+    sm[y*W+x]=acc/cnt;
+  }
+  for(let i=0;i<n;i++) mask[i]= sm[i]>0.4?1:0;
+  const seen=new Uint8Array(n), stack=[];
+  for(let i=0;i<n;i++){
+    if(!mask[i]||seen[i]) continue;
+    stack.length=0; stack.push(i); seen[i]=1; const comp=[i];
+    while(stack.length){
+      const p=stack.pop(); const px=p%W, py=(p-px)/W;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nx2=px+dx, ny2=py+dy; if(nx2<0||ny2<0||nx2>=W||ny2>=H) continue;
+        const q=ny2*W+nx2;
+        if(mask[q]&&!seen[q]){ seen[q]=1; stack.push(q); comp.push(q); }
+      }
+    }
+    if(comp.length<6) for(const p of comp) mask[p]=0;
+  }
+  const garment = opts.garment || DTFX_autoGarment(mx, sat, W, H);
+  for(let i=0;i<n;i++) if(!garment[i]) mask[i]=0;
+  const kept=DTFX_filterToMainCluster(mask, W, H, opts.grow, garment);
+  return {mask:kept.mask, w:W, h:H, bbox:kept.bbox, garment};
+}
+
+function DTFX_extract(rgba, W, H, opts={}){
+  const t0=Date.now(); const T={};
+  const n=W*H;
+  const r=new Float32Array(n), g=new Float32Array(n), b=new Float32Array(n);
+  for(let i=0;i<n;i++){ r[i]=rgba[i*4]/255; g[i]=rgba[i*4+1]/255; b[i]=rgba[i*4+2]/255; }
+  const mx=new Float32Array(n), sat=new Float32Array(n);
+  for(let i=0;i<n;i++){ const M=Math.max(r[i],g[i],b[i]), m=Math.min(r[i],g[i],b[i]);
+    mx[i]=M; sat[i]= M>0? (M-m)/M : 0; }
+
+  // 1) coarse ink mask
+  const coarse=new Uint8Array(n);
+  for(let i=0;i<n;i++) coarse[i]= ((sat[i]>0.25&&mx[i]>0.25)||mx[i]<0.55)?1:0;
+  T.coarse=Date.now()-t0;
+
+  // 2) illumination field from non-ink pixels
+  const w=new Float32Array(n);
+  for(let i=0;i<n;i++) w[i]= coarse[i]?0:1;
+  const t1=Date.now();
+  const ill=DTFX_fieldEstimate([r,g,b], w, W, H, opts.block||8);
+  T.illum=Date.now()-t1;
+
+  // 3) flatten
+  const fr=new Float32Array(n), fg=new Float32Array(n), fb=new Float32Array(n);
+  for(let i=0;i<n;i++){
+    fr[i]=Math.min(r[i]/Math.max(ill[0][i],1e-3),1.2);
+    fg[i]=Math.min(g[i]/Math.max(ill[1][i],1e-3),1.2);
+    fb[i]=Math.min(b[i]/Math.max(ill[2][i],1e-3),1.2);
+  }
+  T.flat=Date.now()-t1;
+
+  // 4) final mask on flattened image
+  const t2=Date.now();
+  let mask=new Uint8Array(n);
+  for(let i=0;i<n;i++){
+    const M=Math.max(fr[i],fg[i],fb[i]), m=Math.min(fr[i],fg[i],fb[i]);
+    const s= M>0? (M-m)/M : 0;
+    mask[i]= ((s>0.18&&M>0.15)||M<0.55)?1:0;
+  }
+  // light smooth: 3x3 box then threshold
+  const sm=new Float32Array(n);
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    let acc=0,cnt=0;
+    for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){
+      const yy=y+dy,xx=x+dx; if(yy<0||xx<0||yy>=H||xx>=W) continue;
+      acc+=mask[yy*W+xx]; cnt++;
+    }
+    sm[y*W+x]=acc/cnt;
+  }
+  for(let i=0;i<n;i++) mask[i]= sm[i]>0.4?1:0;
+  // drop tiny islands (<6 px)
+  const seen=new Uint8Array(n); const stack=[];
+  for(let i=0;i<n;i++){
+    if(!mask[i]||seen[i]) continue;
+    stack.length=0; stack.push(i); seen[i]=1; const comp=[i];
+    while(stack.length){
+      const p=stack.pop(); const px=p%W, py=(p-px)/W;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nx2=px+dx, ny2=py+dy; if(nx2<0||ny2<0||nx2>=W||ny2>=H) continue;
+        const q=ny2*W+nx2;
+        if(mask[q]&&!seen[q]){ seen[q]=1; stack.push(q); comp.push(q); }
+      }
+    }
+    if(comp.length<6) for(const p of comp) mask[p]=0;
+  }
+  let autoBBox=null;
+  if(opts.mask){ for(let i=0;i<n;i++) mask[i]=opts.mask[i]?1:0; }
+  else {
+    const garment = opts.garment || DTFX_autoGarment(mx, sat, W, H);
+    for(let i=0;i<n;i++) if(!garment[i]) mask[i]=0;
+    const kept=DTFX_filterToMainCluster(mask,W,H,opts.grow,garment); mask=kept.mask; autoBBox=kept.bbox;
+  }
+  T.mask=Date.now()-t2;
+
+  // 5) k-means k=3 on masked pixels
+  const t3=Date.now();
+  const idxs=[]; for(let i=0;i<n;i++) if(mask[i]) idxs.push(i);
+  const px=idxs.map(i=>[fr[i],fg[i],fb[i]]);
+  const seeds=opts.seeds||[[0.95,0.45,0.25],[0.06,0.06,0.06],[0.98,0.85,0.80]];
+  const {cent,lab}=DTFX_kmeans(px, seeds.length, seeds, opts.iters||15);
+  T.DTFX_kmeans=Date.now()-t3;
+
+  // 6) assign + per-layer colour from eroded core (median)
+  const t4=Date.now();
+  const label=new Int8Array(n).fill(-1);
+  idxs.forEach((i,j)=>{ label[i]=lab[j]; });
+  const layers=[];
+  for(let c=0;c<seeds.length;c++){
+    const m=new Uint8Array(n);
+    for(const i of idxs) if(label[i]===c) m[i]=1;
+    const core=DTFX_erode(m,W,H,2);
+    let use=core; let cnt=0; for(let i=0;i<n;i++) cnt+=core[i];
+    if(cnt<200) use=m;
+    const cr=[],cg=[],cb=[];
+    for(let i=0;i<n;i++) if(use[i]){ cr.push(fr[i]); cg.push(fg[i]); cb.push(fb[i]); }
+    const med=a=>{ if(!a.length) return 0; a.sort((p,q)=>p-q); return a[a.length>>1]; };
+    const col=[med(cr),med(cg),med(cb)];
+    // trace on downscaled mask
+    const scale=Math.min(1, (opts.traceMax||700)/Math.max(W,H));
+    let tw=Math.max(8,Math.round(W*scale)), th=Math.max(8,Math.round(H*scale));
+    const small=new Uint8Array(tw*th);
+    for(let y=0;y<th;y++) for(let x=0;x<tw;x++){
+      const sx=Math.min(W-1,Math.floor(x/scale)), sy=Math.min(H-1,Math.floor(y/scale));
+      small[y*tw+x]=m[sy*W+sx];
+    }
+    const polys=DTFX_contours(small,tw,th,8);
+    const inv=1/scale;
+    const paths=polys.map(p=>{
+      let ring=p;
+      if(ring.length>2 && ring[0][0]===ring[ring.length-1][0] && ring[0][1]===ring[ring.length-1][1]) ring=ring.slice(0,-1);
+      if(ring.length<3) return [];
+      // rotate to the point farthest from the ring centroid so DP has a real chord
+      let cx=0,cy=0; for(const [x,y] of ring){cx+=x;cy+=y;} cx/=ring.length; cy/=ring.length;
+      let far=0,fd=-1;
+      for(let i=0;i<ring.length;i++){ const d=(ring[i][0]-cx)**2+(ring[i][1]-cy)**2; if(d>fd){fd=d;far=i;} }
+      const rot=ring.slice(far).concat(ring.slice(0,far));
+      const sm=DTFX_smoothRing(rot, opts.smoothWin===undefined?2:opts.smoothWin);
+      const simp=DTFX_dp(sm, opts.dpEps===undefined?1.1:opts.dpEps);
+      const scaled=simp.map(([x,y])=>[ (x/2)*inv, (y/2)*inv ]);
+      return scaled.length>=3? scaled : [];
+    });
+    layers.push({color:col.map(v=>DTFX_clamp(v,0,1)), paths, area:cnt});
+  }
+  T.total=Date.now()-t0;
+  return {layers, bbox:autoBBox, stats:{...T, maskFrac: idxs.length/n, px: idxs.length}};
+}
+
+function DTFX_layersToSVG(layers, W, H, opts={}){
+  const parts=[];
+  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`);
+  for(const L of layers){
+    const hex='#'+L.color.map(v=>Math.round(DTFX_clamp(v,0,1)*255).toString(16).padStart(2,'0')).join('');
+    let d='';
+    for(const p of L.paths){
+      if(p.length<3) continue;
+      d+=DTFX_catmullPath(p);
+    }
+    parts.push(`<path fill="${hex}" fill-rule="evenodd" d="${d}"/>`);
+  }
+  parts.push('</svg>');
+  return parts.join('\n');
+}
+
+
+/* ===== core.js ===== */
+/* ================= helpers ================= */
+const $ = (id) => document.getElementById(id);
+function cv(w, h) { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
+function ctx2(c) { return c.getContext("2d", { willReadFrequently: true }); }
+function loadImg(src) {
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("مش عارف أقرا الصورة")); im.src = src; });
+}
+function cloneCanvas(c) { const d = cv(c.width, c.height); ctx2(d).drawImage(c, 0, 0); return d; }
+function hex2rgb(h) { h = (h || "#000").replace("#", ""); if (h.length === 3) h = h.split("").map(x => x + x).join(""); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
+function rgb2hex(r, g, b) { return "#" + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join(""); }
+const lumOf = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+
+function rgb2lab(r, g, b) {
+  const f = (v) => { v /= 255; return v > 0.04045 ? Math.pow((v + 0.055) / 1.055, 2.4) : v / 12.92; };
+  const R = f(r), G = f(g), B = f(b);
+  let X = (R * 0.4124 + G * 0.3576 + B * 0.1805) / 0.95047;
+  let Y = (R * 0.2126 + G * 0.7152 + B * 0.0722);
+  let Z = (R * 0.0193 + G * 0.1192 + B * 0.9505) / 1.08883;
+  const h = (t) => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  X = h(X); Y = h(Y); Z = h(Z);
+  return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)];
+}
+const labDist = (a, b) => { const dl = a[0] - b[0], da = a[1] - b[1], db = a[2] - b[2]; return Math.sqrt(dl * dl + da * da + db * db); };
+
+function fitCanvas(img, maxSide) {
+  const s = Math.min(1, maxSide / Math.max(img.width, img.height));
+  const c = cv(img.width * s, img.height * s);
+  const g = ctx2(c);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+function dataOf(c) { return ctx2(c).getImageData(0, 0, c.width, c.height).data; }
+
+/* ---------- edge-aware upscale: multi-step bicubic + unsharp ---------- */
+function upscaleCanvas(src, tw, th, sharp) {
+  const scale = Math.max(1, tw / Math.max(1, src.width));
+  let cur = edgeClean(src);
+  while (cur.width < tw * 0.98 && cur.height < th * 0.98) {
+    const nw = Math.min(tw, Math.round(cur.width * 1.6)), nh = Math.min(th, Math.round(cur.height * 1.6));
+    const n = cv(nw, nh), g = ctx2(n);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(cur, 0, 0, nw, nh);
+    cur = n;
+  }
+  if (cur.width !== tw || cur.height !== th) {
+    const n = cv(tw, th), g = ctx2(n);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(cur, 0, 0, tw, th);
+    cur = n;
+  }
+  const out = sharp > 0 ? unsharp(cur, sharp) : cur;
+  return softenAlpha(out, Math.max(1, Math.min(3, Math.round(scale / 3))));
+}
+
+/* the cut leaves the old background colour inside the fully transparent
+   pixels; scaling then blends that colour into the edge, which is the pale
+   halo around the design. Fill the transparent side with the design's own
+   edge colour before scaling, so the edge closes on its own colour. */
+function edgeClean(c) {
+  const w = c.width, h = c.height, g = ctx2(c);
+  const id = g.getImageData(0, 0, w, h), d = id.data, n = w * h;
+  const rgb = new Float32Array(n * 3), know = new Uint8Array(n);
+  let any = 0;
+  for (let i = 0; i < n; i++) {
+    rgb[i * 3] = d[i * 4]; rgb[i * 3 + 1] = d[i * 4 + 1]; rgb[i * 3 + 2] = d[i * 4 + 2];
+    know[i] = d[i * 4 + 3] > 128 ? 1 : 0;
+    any += know[i];
+  }
+  if (!any) return c;
+  const tmp = new Float32Array(rgb.length), tk = new Uint8Array(n);
+  for (let pass = 0; pass < 5; pass++) {
+    tmp.set(rgb); tk.set(know);
+    let grew = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (know[i]) continue;
+      let r = 0, gg = 0, b = 0, k = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = y + dy; if (yy < 0 || yy >= h) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx; if (xx < 0 || xx >= w) continue;
+          const j = yy * w + xx;
+          if (!know[j]) continue;
+          r += rgb[j * 3]; gg += rgb[j * 3 + 1]; b += rgb[j * 3 + 2]; k++;
+        }
+      }
+      if (k) { tmp[i * 3] = r / k; tmp[i * 3 + 1] = gg / k; tmp[i * 3 + 2] = b / k; tk[i] = 1; grew++; }
+    }
+    rgb.set(tmp); know.set(tk);
+    if (!grew) break;
+  }
+  for (let i = 0; i < n; i++) { d[i * 4] = rgb[i * 3]; d[i * 4 + 1] = rgb[i * 3 + 1]; d[i * 4 + 2] = rgb[i * 3 + 2]; }
+  g.putImageData(id, 0, 0);
+  return c;
+}
+
+/* the cut mask is a hard edge at the artwork's own resolution, so scaling it
+   up reads as a staircase. Smooth only the alpha, at the print resolution:
+   the edge gets clean, and the artwork keeps every bit of its detail. */
+function softenAlpha(c, r) {
+  if (r <= 0) return c;
+  const w = c.width, h = c.height, g = ctx2(c);
+  const id = g.getImageData(0, 0, w, h), d = id.data;
+  const a = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) a[i] = d[i * 4 + 3];
+  const t = new Uint8Array(w * h), o = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      let acc = 0;
+      for (let k = -r; k <= r; k++) { const xx = x + k; acc += a[row + (xx < 0 ? 0 : xx >= w ? w - 1 : xx)]; }
+      t[row + x] = Math.round(acc / (2 * r + 1));
+    }
+  }
+  for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
+    let acc = 0;
+    for (let k = -r; k <= r; k++) { const yy = y + k; acc += t[(yy < 0 ? 0 : yy >= h ? h - 1 : yy) * w + x]; }
+    o[y * w + x] = Math.round(acc / (2 * r + 1));
+  }
+  for (let i = 0; i < w * h; i++) d[i * 4 + 3] = o[i];
+  g.putImageData(id, 0, 0);
+  return c;
+}
+
+/* the ink side of the edge carries the background colour mixed in: on a dark
+   garment that prints as a pale line along the artwork. Take the colour from
+   just inside the ink and keep the alpha untouched. */
+function inkEdgeClean(c) {
+  const w = c.width, h = c.height;
+  const g = ctx2(c);
+  const id = g.getImageData(0, 0, w, h);
+  const d = id.data;
+  const src = new Uint8ClampedArray(d);
+  const edge = [];
+  for (let i = 0; i < w * h; i++) {
+    const a = src[i * 4 + 3];
+    if (a > 8 && a < 250) edge.push(i);
+  }
+  if (!edge.length) return c;
+  const med = (v) => { v.sort((a, b) => a - b); return v[v.length >> 1]; };
+  for (const i of edge) {
+    const px = i % w, py = (i - px) / w;
+    const rs = [], gs = [], bs = [];
+    for (let r = 1; r <= 6 && rs.length < 5; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        const yy = py + dy;
+        if (yy < 0 || yy >= h) continue;
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const xx = px + dx;
+          if (xx < 0 || xx >= w) continue;
+          const q = yy * w + xx;
+          if (src[q * 4 + 3] < 250) continue;
+          rs.push(src[q * 4]); gs.push(src[q * 4 + 1]); bs.push(src[q * 4 + 2]);
+        }
+      }
+    }
+    if (!rs.length) continue;
+    d[i * 4] = med(rs); d[i * 4 + 1] = med(gs); d[i * 4 + 2] = med(bs);
+  }
+  g.putImageData(id, 0, 0);
+  return c;
+}
+
+/* unsharp mask that respects alpha, so cut edges don't get a dark halo */
+function unsharp(c, amount) {
+  const w = c.width, h = c.height;
+  const src = ctx2(c).getImageData(0, 0, w, h);
+  const d = src.data;
+  const rgb = new Float32Array(w * h * 3), a = new Float32Array(w * h);
+  for (let i = 0, p = 0; i < w * h; i++, p += 4) {
+    rgb[i * 3] = d[p]; rgb[i * 3 + 1] = d[p + 1]; rgb[i * 3 + 2] = d[p + 2];
+    a[i] = d[p + 3] / 255;
+  }
+  const out = new Float32Array(rgb.length);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      for (let ch = 0; ch < 3; ch++) {
+        let acc = 0, cnt = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const yy = y + dy; if (yy < 0 || yy >= h) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const xx = x + dx; if (xx < 0 || xx >= w) continue;
+            const j = yy * w + xx;
+            acc += rgb[j * 3 + ch] * a[j]; cnt += a[j];
+          }
+        }
+        const blur = cnt > 0 ? acc / cnt : rgb[i * 3 + ch];
+        const v = rgb[i * 3 + ch] + amount * (rgb[i * 3 + ch] - blur);
+        out[i * 3 + ch] = v < 0 ? 0 : v > 255 ? 255 : v;
+      }
+    }
+  }
+  const o = ctx2(c).createImageData(w, h);
+  for (let i = 0, p = 0; i < w * h; i++, p += 4) {
+    o.data[p] = out[i * 3]; o.data[p + 1] = out[i * 3 + 1]; o.data[p + 2] = out[i * 3 + 2];
+    o.data[p + 3] = Math.round(a[i] * 255);
+  }
+  ctx2(c).putImageData(o, 0, 0);
+  return c;
+}
+
+/* ---------- alpha helpers ---------- */
+function boxBlurAlpha(a, w, h, r) {
+  if (r <= 0) return a;
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    let acc = 0;
+    for (let x = -r; x <= r; x++) acc += a[y * w + Math.max(0, Math.min(w - 1, x))];
+    for (let x = 0; x < w; x++) {
+      tmp[y * w + x] = acc / (2 * r + 1);
+      acc += a[y * w + Math.min(w - 1, x + r + 1)] - a[y * w + Math.max(0, x - r)];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let acc = 0;
+    for (let y = -r; y <= r; y++) acc += tmp[Math.max(0, Math.min(h - 1, y)) * w + x];
+    for (let y = 0; y < h; y++) {
+      out[y * w + x] = acc / (2 * r + 1);
+      acc += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
+    }
+  }
+  return out;
+}
+
+/* keep the ink solid, ramp only the 1-2 px at the edge */
+function featherAlpha(mask, w, h, px) {
+  const src = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) src[i] = mask[i] ? 1 : 0;
+  if (px <= 0) return src;
+  const blurred = boxBlurAlpha(src, w, h, Math.max(1, Math.round(px)));
+  const out = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    // inside stays 1 until the blur would eat it; outside gets a short ramp
+    const b = blurred[i];
+    out[i] = src[i] ? Math.min(1, 0.55 + b * 0.9) : Math.max(0, (b - 0.45) * 1.9);
+  }
+  return out;
+}
+
+/* binary morphology on a Uint8 mask */
+function morphMask(m, w, h, r, dilate) {
+  if (r <= 0) return m;
+  let cur = m;
+  for (let pass = 0; pass < r; pass++) {
+    const n = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      let hit = dilate ? 0 : 1;
+      for (let dy = -1; dy <= 1 && (dilate ? !hit : hit); dy++) for (let dx = -1; dx <= 1; dx++) {
+        const yy = y + dy, xx = x + dx;
+        const v = (yy < 0 || xx < 0 || yy >= h || xx >= w) ? 0 : cur[yy * w + xx];
+        if (dilate && v) { hit = 1; break; }
+        if (!dilate && !v) { hit = 0; break; }
+      }
+      n[i] = hit;
+    }
+    cur = n;
+  }
+  return cur;
+}
+/* 3x3 majority vote: removes single-pixel jaggies without eating thin strokes */
+function medianMask(m, w, h, passes) {
+  let cur = m;
+  for (let p = 0; p < passes; p++) {
+    const n = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let acc = 0, cnt = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const yy = y + dy, xx = x + dx;
+        if (yy < 0 || xx < 0 || yy >= h || xx >= w) continue;
+        acc += cur[yy * w + xx]; cnt++;
+      }
+      n[y * w + x] = (acc * 2 > cnt) ? 1 : 0;
+    }
+    cur = n;
+  }
+  return cur;
+}
+/* drop tiny specks, but keep thin strokes: a 2 px rule or a caption hairline has
+   a small area and a long bounding box, and it is real artwork */
+function dropIslands(m, w, h, minPx, keepThin) {
+  const seen = new Uint8Array(w * h), stack = new Int32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    if (!m[i] || seen[i]) continue;
+    let sp = 0; stack[sp++] = i; seen[i] = 1;
+    const comp = [i];
+    let x0 = w, x1 = -1, y0 = h, y1 = -1;
+    while (sp) {
+      const p = stack[--sp], px = p % w, py = (p - px) / w;
+      if (px < x0) x0 = px; if (px > x1) x1 = px;
+      if (py < y0) y0 = py; if (py > y1) y1 = py;
+      const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (let k = 0; k < 4; k++) {
+        const nx = px + nb[k][0], ny = py + nb[k][1];
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const q = ny * w + nx;
+        if (m[q] && !seen[q]) { seen[q] = 1; stack[sp++] = q; comp.push(q); }
+      }
+    }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, long = Math.max(bw, bh), short = Math.min(bw, bh);
+    const thin = keepThin && long >= 7 && long >= 2 * short;
+    if (comp.length < minPx && !thin) for (const p of comp) m[p] = 0;
+  }
+  return m;
+}
+
+/* ---------- k-means palette in Lab ---------- */
+/* k means k real colours. White is counted on its own on top of that, and any
+   colour under 1% of the ink folds into its nearest neighbour, so edge noise
+   does not become a phantom colour that prints as a grey or brown line. */
+function quantize(data, w, h, k, alphaMin) {
+  const n = w * h;
+  const lab = new Float32Array(n * 3), rgbArr = new Uint8ClampedArray(n * 3);
+  const idx = [], whites = [];
+  for (let i = 0; i < n; i++) {
+    const p = i * 4;
+    if (data[p + 3] < alphaMin) { lab[i * 3] = 0; continue; }
+    const r = data[p], g = data[p + 1], b = data[p + 2];
+    const L = rgb2lab(r, g, b);
+    lab[i * 3] = L[0]; lab[i * 3 + 1] = L[1]; lab[i * 3 + 2] = L[2];
+    rgbArr[i * 3] = r; rgbArr[i * 3 + 1] = g; rgbArr[i * 3 + 2] = b;
+    if (r > 232 && g > 232 && b > 232) whites.push(i); else idx.push(i);
+  }
+  const total = idx.length + whites.length;
+  const labels = new Int32Array(n).fill(-1);
+  if (!total) return { labels, pal: [], idx: [], count: 0 };
+
+  const cent = [];
+  if (idx.length) {
+    const step = Math.max(1, Math.floor(idx.length / 6000));
+    const samples = [];
+    for (let i = 0; i < idx.length; i += step) samples.push(idx[i]);
+    let seed = 12345;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    const f = samples[Math.floor(rnd() * samples.length)];
+    cent.push([lab[f * 3], lab[f * 3 + 1], lab[f * 3 + 2]]);
+    const kk = Math.max(1, Math.min(k, idx.length));
+    while (cent.length < kk) {
+      let best = null, bestD = -1;
+      for (const s of samples) {
+        const L = [lab[s * 3], lab[s * 3 + 1], lab[s * 3 + 2]];
+        let d = Infinity;
+        for (const c of cent) d = Math.min(d, labDist(L, c));
+        if (d > bestD) { bestD = d; best = L; }
+      }
+      if (!best) break;
+      cent.push(best);
+    }
+    for (let it = 0; it < 12; it++) {
+      const sum = cent.map(() => [0, 0, 0, 0]);
+      for (const s of samples) {
+        const L = [lab[s * 3], lab[s * 3 + 1], lab[s * 3 + 2]];
+        let bi = 0, bd = Infinity;
+        for (let c = 0; c < cent.length; c++) { const d = labDist(L, cent[c]); if (d < bd) { bd = d; bi = c; } }
+        sum[bi][0] += L[0]; sum[bi][1] += L[1]; sum[bi][2] += L[2]; sum[bi][3]++;
+      }
+      for (let c = 0; c < cent.length; c++) if (sum[c][3] > 0) cent[c] = [sum[c][0] / sum[c][3], sum[c][1] / sum[c][3], sum[c][2] / sum[c][3]];
+    }
+  }
+  const nc = cent.length;
+  const whiteId = whites.length ? nc : -1;
+  const cnt = new Array(nc + (whites.length ? 1 : 0)).fill(0);
+  const acc = cnt.map(() => [0, 0, 0]);
+  for (const i of idx) {
+    const L = [lab[i * 3], lab[i * 3 + 1], lab[i * 3 + 2]];
+    let bi = 0, bd = Infinity;
+    for (let c = 0; c < nc; c++) { const d = labDist(L, cent[c]); if (d < bd) { bd = d; bi = c; } }
+    labels[i] = bi; cnt[bi]++;
+    acc[bi][0] += rgbArr[i * 3]; acc[bi][1] += rgbArr[i * 3 + 1]; acc[bi][2] += rgbArr[i * 3 + 2];
+  }
+  if (whiteId >= 0) {
+    for (const i of whites) {
+      labels[i] = whiteId; cnt[whiteId]++;
+      acc[whiteId][0] += rgbArr[i * 3]; acc[whiteId][1] += rgbArr[i * 3 + 1]; acc[whiteId][2] += rgbArr[i * 3 + 2];
+    }
+  }
+  // colours under 1% of the ink go into the nearest surviving colour
+  const MIN_SHARE = 0.01;
+  const alive = [];
+  for (let c = 0; c < cnt.length; c++) if (cnt[c]) alive.push(c);
+  const small = alive.filter(c => c !== whiteId && cnt[c] / total < MIN_SHARE);
+  const big = alive.filter(c => small.indexOf(c) < 0);
+  const map = new Map();
+  for (const c of small) {
+    const cl = rgb2lab(acc[c][0] / cnt[c], acc[c][1] / cnt[c], acc[c][2] / cnt[c]);
+    let best = -1, bd = Infinity;
+    for (const d2 of big) {
+      const dl = rgb2lab(acc[d2][0] / cnt[d2], acc[d2][1] / cnt[d2], acc[d2][2] / cnt[d2]);
+      const dd = labDist(cl, dl);
+      if (dd < bd) { bd = dd; best = d2; }
+    }
+    if (best >= 0) map.set(c, best);
+  }
+  const order = alive.filter(c => !map.has(c));
+  const renum = new Map();
+  order.forEach((c, i) => renum.set(c, i));
+  const palAcc = order.map(() => [0, 0, 0, 0]);
+  for (let i = 0; i < n; i++) {
+    const l = labels[i];
+    if (l < 0) continue;
+    let t = l, guard = 0;
+    while (map.has(t) && guard++ < 12) t = map.get(t);
+    const r = renum.get(t);
+    if (r == null) { labels[i] = -1; continue; }
+    labels[i] = r;
+    palAcc[r][0] += rgbArr[i * 3]; palAcc[r][1] += rgbArr[i * 3 + 1]; palAcc[r][2] += rgbArr[i * 3 + 2]; palAcc[r][3]++;
+  }
+  const pal = [];
+  for (let r = 0; r < order.length; r++) {
+    const a = palAcc[r];
+    if (!a[3]) continue;
+    pal.push({
+      id: pal.length,
+      hex: rgb2hex(a[0] / a[3], a[1] / a[3], a[2] / a[3]),
+      n: a[3], on: true, mapTo: null, white: order[r] === whiteId,
+    });
+  }
+  // ids shifted if an empty cluster was skipped: fix the labels to match
+  if (pal.length !== order.length) {
+    const fix = new Map();
+    let w2 = 0;
+    for (let r = 0; r < order.length; r++) { if (palAcc[r][3]) fix.set(r, w2++); }
+    for (let i = 0; i < n; i++) if (labels[i] >= 0) labels[i] = fix.get(labels[i]) ?? -1;
+  }
+  return { labels, pal, idx, count: total };
+}
+
+/* ---------- design rendering (vector or raster) at a pixel size ---------- */
+function renderSvg(svg, wPx, hPx) {
+  return new Promise((res) => {
+    const blob = new Blob([svg], { type: "image/svg+xml" });
+    const url = URL.createObjectURL(blob);
+    const im = new Image();
+    im.onload = () => {
+      const c = cv(wPx, hPx), g = ctx2(c);
+      g.imageSmoothingQuality = "high";
+      g.drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res(c);
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); res(cv(wPx, hPx)); };
+    im.src = url;
+  });
+}
+function saveBlob(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+function toast(msg, ms) {
+  let t = $("__toast");
+  if (!t) {
+    t = document.createElement("div");
+    t.id = "__toast";
+    t.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:#17161a;color:#fff;padding:10px 16px;border-radius:12px;font-size:13.5px;z-index:99;max-width:90vw;text-align:center";
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.style.display = "block";
+  clearTimeout(t.__t);
+  t.__t = setTimeout(() => { t.style.display = "none"; }, ms || 2600);
+}
+
+
+/* ===== cut.js ===== */
+/* ================= background removal ================= */
+const CUT_WORK_MAX = 2600;
+
+function borderColors(data, w, h) {
+  const ring = 3;
+  const samples = [];
+  const push = (x, y) => {
+    const p = (y * w + x) * 4;
+    if (data[p + 3] < 40) return;
+    samples.push([data[p], data[p + 1], data[p + 2]]);
+  };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (x < ring || y < ring || x >= w - ring || y >= h - ring) push(x, y);
+    }
+  }
+  if (!samples.length) return [{ lab: [50, 0, 0], rgb: [128, 128, 128], share: 1 }];
+  // k-means k=2 on the border, deterministic
+  const labs = samples.map(s => rgb2lab(s[0], s[1], s[2]));
+  let c0 = labs[0], c1 = labs[Math.floor(labs.length / 2)];
+  const assign = new Int32Array(labs.length);
+  for (let it = 0; it < 8; it++) {
+    let s0 = [0, 0, 0, 0], s1 = [0, 0, 0, 0];
+    for (let i = 0; i < labs.length; i++) {
+      const d0 = labDist(labs[i], c0), d1 = labDist(labs[i], c1);
+      const k = d0 <= d1 ? 0 : 1;
+      assign[i] = k;
+      const s = k === 0 ? s0 : s1;
+      s[0] += labs[i][0]; s[1] += labs[i][1]; s[2] += labs[i][2]; s[3]++;
+    }
+    if (s0[3]) c0 = [s0[0] / s0[3], s0[1] / s0[3], s0[2] / s0[3]];
+    if (s1[3]) c1 = [s1[0] / s1[3], s1[1] / s1[3], s1[2] / s1[3]];
+  }
+  const groups = [{ c: c0, n: 0, rgb: [0, 0, 0] }, { c: c1, n: 0, rgb: [0, 0, 0] }];
+  for (let i = 0; i < labs.length; i++) {
+    const g = groups[assign[i]];
+    g.n++;
+    g.rgb[0] += samples[i][0]; g.rgb[1] += samples[i][1]; g.rgb[2] += samples[i][2];
+  }
+  const out = [];
+  for (const g of groups) {
+    if (!g.n) continue;
+    out.push({ lab: g.c, rgb: [g.rgb[0] / g.n, g.rgb[1] / g.n, g.rgb[2] / g.n], share: g.n / labs.length });
+  }
+  out.sort((a, b) => b.share - a.share);
+  // drop a second "background" that is really the same colour (a shadow of it)
+  const keep = [out[0]];
+  for (let i = 1; i < out.length; i++) {
+    if (out[i].share > 0.12 && labDist(out[i].lab, out[0].lab) > 12) keep.push(out[i]);
+  }
+  return keep;
+}
+
+/* returns { mask:Uint8Array, w, h, scale, bg } at work resolution */
+function cutMask(work, opts) {
+  const w = work.width, h = work.height, n = w * h;
+  const data = dataOf(work);
+  // already transparent? keep the alpha as the mask
+  let transparent = 0;
+  for (let i = 0; i < n; i += 7) if (data[i * 4 + 3] < 200) transparent++;
+  if (transparent > n / 7 * 0.02) {
+    const m = new Uint8Array(n);
+    for (let i = 0; i < n; i++) m[i] = data[i * 4 + 3] > 110 ? 1 : 0;
+    return { mask: m, w, h, bg: null, alphaSource: true };
+  }
+  const bgs = borderColors(data, w, h);
+  const tol = opts.tol || 28;
+  const bgMask = new Uint8Array(n);
+  const labs = new Map();
+  for (let i = 0; i < n; i++) {
+    const p = i * 4;
+    const key = (data[p] >> 3) << 10 | (data[p + 1] >> 3) << 5 | (data[p + 2] >> 3);
+    let L = labs.get(key);
+    if (!L) { L = rgb2lab(data[p], data[p + 1], data[p + 2]); labs.set(key, L); }
+    let near = false;
+    for (const bg of bgs) { if (labDist(L, bg.lab) < tol) { near = true; break; } }
+    bgMask[i] = near ? 1 : 0;
+  }
+  // flood from the border so a bg-coloured patch inside the design is not lost
+  const connected = new Uint8Array(n);
+  const stack = new Int32Array(n);
+  let sp = 0;
+  const pushIf = (i) => { if (bgMask[i] && !connected[i]) { connected[i] = 1; stack[sp++] = i; } };
+  for (let x = 0; x < w; x++) { pushIf(x); pushIf((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { pushIf(y * w); pushIf(y * w + w - 1); }
+  while (sp) {
+    const p = stack[--sp], px = p % w, py = (p - px) / w;
+    if (px > 0) pushIf(p - 1);
+    if (px < w - 1) pushIf(p + 1);
+    if (py > 0) pushIf(p - w);
+    if (py < h - 1) pushIf(p + w);
+  }
+  const bgLum = bgs[0] ? lumOf(bgs[0].rgb[0], bgs[0].rgb[1], bgs[0].rgb[2]) : 255;
+  const inner = opts.innerBg || "auto";
+  // "auto" takes only the background that touches the picture border: a black
+  // patch enclosed by the artwork (black text on a black shirt) stays. "punch"
+  // still removes every background-coloured patch, but only when it is chosen.
+  const removed = inner === "punch" ? bgMask : connected;
+  let goneN = 0;
+  for (let i = 0; i < n; i++) if (removed[i]) goneN++;
+  const mask = new Uint8Array(n);
+  for (let i = 0; i < n; i++) mask[i] = removed[i] ? 0 : 1;
+  dropIslands(mask, w, h, Math.max(12, Math.round(n * 0.0004)), true);
+  return { mask, w, h, bg: bgs, bgLum, removedShare: goneN / n };
+}
+
+/* cut canvas at full resolution: source pixels with the mask as alpha */
+function applyCut(src, maskObj, featherPx) {
+  const w = src.width, h = src.height;
+  const out = cloneCanvas(src);
+  const g = ctx2(out);
+  const id = g.getImageData(0, 0, w, h);
+  // resample the alpha from work resolution with smoothing
+  const mw = maskObj.w, mh = maskObj.h;
+  const soft = featherAlpha(maskObj.mask, mw, mh, featherPx * (mw / w) * 2);
+  const mc = cv(mw, mh), mg = ctx2(mc);
+  const mid = mg.createImageData(mw, mh);
+  for (let i = 0; i < mw * mh; i++) {
+    mid.data[i * 4] = 255; mid.data[i * 4 + 1] = 255; mid.data[i * 4 + 2] = 255;
+    mid.data[i * 4 + 3] = Math.round(Math.max(0, Math.min(1, soft[i])) * 255);
+  }
+  mg.putImageData(mid, 0, 0);
+  const big = cv(w, h), bg2 = ctx2(big);
+  bg2.imageSmoothingQuality = "high";
+  bg2.drawImage(mc, 0, 0, w, h);
+  const ad = bg2.getImageData(0, 0, w, h).data;
+  // the background colour is still mixed into the soft edge pixels: pull it out,
+  // otherwise a white fringe shows when the design is printed on a dark garment
+  const bgc = (maskObj.bg && maskObj.bg[0] && maskObj.bg[0].rgb) || [255, 255, 255];
+  for (let i = 0; i < w * h; i++) {
+    const a = ad[i * 4 + 3] / 255;
+    const p = i * 4;
+    if (a > 0.02 && a < 0.985) {
+      for (let ch = 0; ch < 3; ch++) {
+        const v = (id.data[p + ch] - (1 - a) * bgc[ch]) / a;
+        id.data[p + ch] = v < 0 ? 0 : v > 255 ? 255 : v;
+      }
+    }
+    id.data[p + 3] = Math.round(id.data[p + 3] * a);
+  }
+  g.putImageData(id, 0, 0);
+  inkEdgeClean(out);
+  return out;
+}
+
+/* trim to the ink */
+function trimCanvas(c) {
+  const w = c.width, h = c.height, d = dataOf(c);
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (d[(y * w + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < x0 || y1 < y0) return { canvas: c, bbox: [0, 0, w - 1, h - 1] };
+  x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(w - 1, x1 + 1); y1 = Math.min(h - 1, y1 + 1);
+  const out = cv(x1 - x0 + 1, y1 - y0 + 1);
+  ctx2(out).drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+  return { canvas: out, bbox: [x0, y0, x1, y1] };
+}
+
+/* ---- quality readout: how much of the background actually went ---- */
+function bgResidueShare(c, bg) {
+  const W = Math.min(260, c.width), H = Math.max(1, Math.round(W * c.height / c.width));
+  const t = cv(W, H), g = ctx2(t);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(c, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data;
+  let solid = 0, near = 0;
+  const lim = 46;
+  for (let i = 0; i < W * H; i++) {
+    if (d[i * 4 + 3] < 110) continue;
+    solid++;
+    const dr = d[i * 4] - bg[0], dg = d[i * 4 + 1] - bg[1], db = d[i * 4 + 2] - bg[2];
+    if (Math.sqrt(dr * dr + dg * dg + db * db) < lim) near++;
+  }
+  return solid ? near / solid : 0;
+}
+
+function borderRemovedShare(c) {
+  const g = ctx2(c), w = c.width, h = c.height;
+  let seen = 0, gone = 0;
+  const check = (x, y) => {
+    const d = g.getImageData(x, y, 1, 1).data;
+    seen++;
+    if (d[3] < 40) gone++;
+  };
+  const stepX = Math.max(1, Math.floor(w / 120)), stepY = Math.max(1, Math.floor(h / 120));
+  for (let x = 0; x < w; x += stepX) { check(x, 0); check(x, h - 1); }
+  for (let y = 0; y < h; y += stepY) { check(0, y); check(w - 1, y); }
+  return seen ? gone / seen : 1;
+}
+
+function countAlpha(c) {
+  const d = dataOf(c);
+  let n = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i] > 110) n++;
+  return n;
+}
+
+
+/* ===== vector.js ===== */
+/* ================= vector build (path 2) ================= */
+const VEC_WORK_MAX = 3000;   // line art needs the extra pixels or hairlines vanish
+
+function propagateLabels(labels, data, w, h, passes) {
+  for (let p = 0; p < passes; p++) {
+    let changed = 0;
+    const next = labels.slice();
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (labels[i] >= 0) continue;
+        if (data[i * 4 + 3] < 40) continue;
+        const cnt = {};
+        let best = -1, bn = 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const l = labels[yy * w + xx];
+          if (l < 0) continue;
+          cnt[l] = (cnt[l] || 0) + 1;
+          if (cnt[l] > bn) { bn = cnt[l]; best = l; }
+        }
+        if (best >= 0) { next[i] = best; changed++; }
+      }
+    }
+    labels = next;
+    if (!changed) break;
+  }
+  return labels;
+}
+
+/* trace the cut artwork into per-colour closed paths, once per (k, smooth) */
+function buildVector(cut, k, smooth) {
+  /* a small logo traced at its own size gives stepped letters when printed,
+     so the source is raised to the tracing resolution first */
+  const maxSide = Math.max(cut.width, cut.height);
+  let work;
+  if (maxSide < VEC_WORK_MAX) {
+    const s = VEC_WORK_MAX / maxSide;
+    work = upscaleCanvas(cut, Math.round(cut.width * s), Math.round(cut.height * s), 0.25);
+  } else {
+    work = fitCanvas(cut, VEC_WORK_MAX);
+  }
+  const w = work.width, h = work.height, n = w * h;
+  const data = dataOf(work);
+  const q = quantize(data, w, h, k, 140);
+  // the soft edge pixels are still mixed with the background colour, so they get
+  // the colour of the nearest solid ink instead of forming a fringe of their own
+  const labels = propagateLabels(q.labels, data, w, h, 4);
+  q.labels = labels;
+  const layers = [], kept = new Set();
+  for (const p of q.pal) {
+    let mask = new Uint8Array(n);
+    for (let i = 0; i < n; i++) mask[i] = (labels[i] === p.id) ? 1 : 0;
+    // 1 px of growth closes the hairline between two neighbouring colours
+    mask = morphMask(mask, w, h, 1, true);
+    if (smooth >= 1) mask = medianMask(mask, w, h, 1);
+    if (smooth >= 2) { mask = morphMask(mask, w, h, 1, false); mask = morphMask(mask, w, h, 1, true); }
+    dropIslands(mask, w, h, Math.max(4, Math.round(n * 0.00002)), true);
+    const polys = DTFX_contours(mask, w, h, 6);
+    const win = smooth >= 2 ? 2 : 1;
+    const eps = 0.6 + 0.35 * smooth;
+    let d = "", area = 0;
+    for (let ring of polys) {
+      if (ring.length > 2 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]) ring = ring.slice(0, -1);
+      if (ring.length < 3) continue;
+      let cx = 0, cy = 0;
+      for (const [x, y] of ring) { cx += x; cy += y; }
+      cx /= ring.length; cy /= ring.length;
+      let far = 0, fd = -1;
+      for (let i = 0; i < ring.length; i++) {
+        const dd = (ring[i][0] - cx) ** 2 + (ring[i][1] - cy) ** 2;
+        if (dd > fd) { fd = dd; far = i; }
+      }
+      const rot = ring.slice(far).concat(ring.slice(0, far));
+      const sm = DTFX_smoothRing(rot, win);
+      const simp = DTFX_dp(sm, eps);
+      const pts = simp.map(([x, y]) => [x / 2, y / 2]);
+      if (pts.length < 3) continue;
+      d += DTFX_catmullPath(pts);
+      let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+      for (const [x, y] of pts) { if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
+      area += Math.max(0, (bx1 - bx0) * (by1 - by0));
+    }
+    if (!d) continue;
+    kept.add(p.id);
+    layers.push({ id: p.id, hex: p.hex, share: p.n / q.count, d, area });
+  }
+  layers.sort((a, b) => b.area - a.area);
+  // bbox of the artwork (ink only), from the cut alpha
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (data[(y * w + x) * 4 + 3] > 12) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < x0) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }
+  const bbox = [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
+  // how much of the ink actually made it into a path: a big drop means thin
+  // strokes were lost, and the page has to say so instead of passing quietly
+  let ink = 0, covered = 0;
+  for (let i = 0; i < n; i++) {
+    if (data[i * 4 + 3] <= 12) continue;
+    ink++;
+    if (kept.has(labels[i])) covered++;
+  }
+  const cover = ink ? covered / ink : 1;
+  return { w, h, bbox, layers, pal: q.pal, k, cover, ink };
+}
+
+/* svg for a built vector; pal lets the UI recolour / merge without re-tracing */
+function vectorSvg(V, pal, opts) {
+  opts = opts || {};
+  const [bx, by, bw, bh] = V.bbox;
+  const byId = {};
+  for (const p of (pal || V.pal)) byId[p.id] = p;
+  const parts = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bx} ${by} ${bw} ${bh}" width="${bw}" height="${bh}">`];
+  const visible = [];
+  for (const L of V.layers) {
+    const p = byId[L.id];
+    if (!p || p.on === false) continue;
+    let hex = p.hex;
+    if (p.mapTo != null && byId[p.mapTo]) hex = byId[p.mapTo].hex;
+    visible.push({ L, hex, hidden: !!(p.mapTo != null && byId[p.mapTo] && byId[p.mapTo].mapTo != null) });
+  }
+  if (opts.underbase) {
+    // a white base under everything, for dark garments
+    parts.push(`<g fill="#ffffff" stroke="#ffffff" stroke-width="2">${visible.map(v => `<path fill-rule="evenodd" d="${v.L.d}"/>`).join("")}</g>`);
+  }
+  for (const v of visible) {
+    if (v.hidden) continue;
+    parts.push(`<path fill="${v.hex}" fill-rule="evenodd" d="${v.L.d}"/>`);
+  }
+  parts.push("</svg>");
+  return parts.join("");
+}
+
+/* resolve the palette after merges: returns entries that still own a colour */
+function paletteFinal(pal) {
+  const out = [];
+  for (const p of pal) {
+    if (p.mapTo != null) continue;
+    if (p.on === false) continue;
+    out.push(p);
+  }
+  return out;
+}
+
+
+/* ===== worker.js ===== */
+/* ================= worker glue (runs off the main thread) ================= */
+/* The heavy pixel work (background cut, upscale, 300 DPI sheet + PNG encode)
+   happens here so the page never freezes. The engine files are the same ones
+   the page uses, with `document` mapped to OffscreenCanvas. */
+
+const SRCS = Object.create(null);
+let CUR = 0;
+
+function post(type, data, transfer) {
+  const msg = Object.assign({ type, id: CUR }, data || {});
+  self.postMessage(msg, transfer || []);
+}
+function prog(pct, label) {
+  post("progress", { pct: Math.max(0, Math.min(100, pct)), label });
+}
+function bmpOf(canvas) {
+  if (canvas.transferToImageBitmap) return canvas.transferToImageBitmap();
+  return createImageBitmap(canvas);
+}
+
+const handlers = {
+  /* ---- background cut at full resolution ---- */
+  async cut(m) {
+    const t0 = performance.now();
+    if (m.bmp) {
+      const c = cv(m.bmp.width, m.bmp.height);
+      ctx2(c).drawImage(m.bmp, 0, 0);
+      if (m.bmp.close) m.bmp.close();
+      SRCS[m.srcId] = c;
+    }
+    const src = SRCS[m.srcId];
+    if (!src) throw new Error("الصورة مش موجودة في الـworker");
+    prog(6, "بنقرا الخلفية من الحواف");
+    const work = fitCanvas(src, m.workMax || 2600);
+    prog(12, "بنفصل الخلفية عن التصميم");
+    const mk = cutMask(work, { tol: m.tol, innerBg: m.innerBg });
+    if (m.manual) {
+      const mm = new Uint8Array(m.manual);
+      const n = Math.min(mm.length, mk.mask.length);
+      for (let i = 0; i < n; i++) { if (mm[i] === 2) mk.mask[i] = 0; else if (mm[i] === 1) mk.mask[i] = 1; }
+    }
+    prog(34, "بنظبط الحواف الناعمة");
+    const full = applyCut(src, mk, m.feather);
+    prog(68, "بنقص الزيادة حوالين التصميم");
+    const t = trimCanvas(full);
+    prog(80, "بنقيس النتيجة");
+    const bg = (mk.bg && mk.bg[0] && mk.bg[0].rgb) || [255, 255, 255];
+    const out = t.canvas;
+    const stats = {
+      removed: mk.removedShare,
+      ink: countAlpha(out) / Math.max(1, out.width * out.height),
+      gone: borderRemovedShare(out),
+      residue: bgResidueShare(out, bg),
+    };
+    const bmp = await bmpOf(out);
+    prog(100, "خلص");
+    post("done", {
+      cut: bmp, w: out.width, h: out.height, bbox: t.bbox, bg, stats,
+      mask: mk.mask.buffer, maskW: mk.w, maskH: mk.h,
+      ms: Math.round(performance.now() - t0),
+    }, [bmp, mk.mask.buffer]);
+  },
+
+  /* ---- upscale the cut artwork to the print pixel size ---- */
+  async upscale(m) {
+    const t0 = performance.now();
+    const src = cv(m.bmp.width, m.bmp.height);
+    ctx2(src).drawImage(m.bmp, 0, 0);
+    if (m.bmp.close) m.bmp.close();
+    prog(10, `بيرفع الدقة لـ${m.tw} × ${m.th}`);
+    const up = upscaleCanvas(src, m.tw, m.th, m.sharp);
+    prog(88, "بينضّف الحواف");
+    const bmp = await bmpOf(up);
+    prog(100, "خلص");
+    post("done", { up: bmp, w: up.width, h: up.height, ms: Math.round(performance.now() - t0) }, [bmp]);
+  },
+
+  /* ---- vector trace (path 2): the slowest thing in the app ---- */
+  async vector(m) {
+    const t0 = performance.now();
+    const src = cv(m.bmp.width, m.bmp.height);
+    ctx2(src).drawImage(m.bmp, 0, 0);
+    if (m.bmp.close) m.bmp.close();
+    prog(8, "بنجهّز التصميم للفيكتور");
+    const V = buildVector(src, m.k, m.smooth);
+    prog(90, "بنبني المسارات");
+    const total = V.pal.reduce((a, b) => a + b.n, 0) || 1;
+    const pal = V.pal.map(p => Object.assign({}, p, { share: p.n / total, mapTo: null }));
+    post("done", {
+      V: { w: V.w, h: V.h, bbox: V.bbox, layers: V.layers, k: V.k, cover: V.cover, ink: V.ink },
+      pal,
+      ms: Math.round(performance.now() - t0),
+    });
+  },
+
+  /* ---- one section of the 58 cm film at 300 DPI, encoded to PNG ---- */
+  async sheet(m) {
+    const t0 = performance.now();
+    const W = m.pxW, H = m.pxH, cm = m.dpi / 2.54;
+    const c = cv(W, H), g = ctx2(c);
+    if (m.withBg !== false) { g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H); }
+    const n = m.placed.length;
+    for (let i = 0; i < n; i++) {
+      const p = m.placed[i];
+      const x = (p.x + m.margin) * cm, y = (p.y + m.margin) * cm - m.y0, w = p.wCm * cm, h = p.hCm * cm;
+      if (y + h < 0 || y > H) { if (p.bmp && p.bmp.close) p.bmp.close(); continue; }
+      prog(4 + 56 * (i / Math.max(1, n)), `بنرسم التصميم ${i + 1} من ${n}`);
+      const tw = Math.max(1, Math.round(p.rot === 90 ? h : w));
+      const th = Math.max(1, Math.round(p.rot === 90 ? w : h));
+      let art;
+      if (p.kind === "raster") {
+        const base = cv(p.bmp.width, p.bmp.height);
+        ctx2(base).drawImage(p.bmp, 0, 0);
+        art = upscaleCanvas(base, tw, th, 0.45);
+      } else {
+        art = cv(tw, th);
+        const ag = ctx2(art);
+        ag.imageSmoothingQuality = "high";
+        ag.drawImage(p.bmp, 0, 0, tw, th);
+      }
+      if (p.bmp && p.bmp.close) p.bmp.close();
+      if (p.rot === 90) {
+        g.save(); g.translate(x + w / 2, y + h / 2); g.rotate(Math.PI / 2);
+        g.drawImage(art, -h / 2, -w / 2, h, w); g.restore();
+      } else {
+        g.drawImage(art, x, y, w, h);
+      }
+      if (m.cutLines) {
+        g.save();
+        g.strokeStyle = "rgba(120,120,120,.85)";
+        g.lineWidth = Math.max(1, cm * 0.03);
+        g.setLineDash([]);
+        // corner marks sit 2 mm outside the artwork: a dashed box on the edge
+        // would print its own grey line on the design
+        const off = cm * 0.2, arm = Math.min(w, h) * 0.12;
+        const ex0 = x - off, ey0 = y - off, ex1 = x + w + off, ey1 = y + h + off;
+        for (const [cx, cy, dx, dy] of [[ex0, ey0, 1, 1], [ex1, ey0, -1, 1], [ex0, ey1, 1, -1], [ex1, ey1, -1, -1]]) {
+          g.beginPath();
+          g.moveTo(cx + dx * arm, cy); g.lineTo(cx, cy); g.lineTo(cx, cy + dy * arm);
+          g.stroke();
+        }
+        g.restore();
+      }
+    }
+    prog(64, "بنضغط ملف الـPNG");
+    const blob = await c.convertToBlob({ type: "image/png" });
+    prog(100, "خلص");
+    post("done", { blob, ms: Math.round(performance.now() - t0) });
+  },
+};
+
+self.onmessage = async (e) => {
+  const m = e.data || {};
+  const fn = handlers[m.cmd];
+  CUR = m.id;
+  if (!fn) return;
+  try { await fn(m); }
+  catch (err) { post("error", { message: String((err && err.message) || err) }); }
+};
+
+</script>
+<script src="part1.js"></script>
+<script src="part2.js"></script>
+<script src="part3.js"></script>
+<script src="part4.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
