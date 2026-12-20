@@ -633,6 +633,7 @@ table.areas input{width:62px;min-height:34px;padding:4px 2px;font-size:12.5px;te
     <div class="row" style="margin-top:8px">
       <button class="ghost small" id="btnCrop">اقص حوالين التصميم</button>
       <button class="ghost small" id="btnBrush">ظبط يدوي بالفرشاة</button>
+      <button class="ghost small" id="btnWand">ملقاط (عصا سحرية)</button>
       <button class="ghost small" id="btnCutReset">رجّع القص التلقائي</button>
     </div>
     <div id="cropBox" class="hidden" style="margin-top:10px">
@@ -646,6 +647,20 @@ table.areas input{width:62px;min-height:34px;padding:4px 2px;font-size:12.5px;te
       <div class="row btns2" style="margin-top:8px">
         <button class="primary small" id="btnCropApply">اشتغل على المنطقة دي</button>
         <button class="ghost small" id="btnCropFull">رجّع الصورة كلها</button>
+      </div>
+    </div>
+    <div id="wandBox" class="hidden" style="margin-top:10px">
+      <p class="hint"><b>الملقاط:</b> دوس على أي حتة في الصورة — بيتشال اللون المتصل بيها بس، مش اللون من كل مكان. اسحب بإصبعك تمسح أكتر. الحتت اللي اتشالت بتبان حمرا.</p>
+      <div class="thumb" style="background:#f3eeea;padding:6px"><img id="wandImg" alt="امسح بالملقاط"></div>
+      <div class="row" style="margin-top:8px">
+        <div><label class="f">حساسية الملقاط — <span id="wandTolVal">30</span></label><input type="range" id="wandTol" min="4" max="90" value="30"></div>
+        <div><label class="f">المدى</label>
+          <select id="wandMode"><option value="region">المنطقة المتصلة بس</option><option value="all">اللون ده من كل مكان</option></select>
+        </div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="ghost small" id="btnWandUndo">رجّع خطوة</button>
+        <span class="hint" id="wandStatus"></span>
       </div>
     </div>
     <div id="brushBox" class="hidden" style="margin-top:10px">
