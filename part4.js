@@ -785,6 +785,10 @@ function dropIslands(m, w, h, minPx, keepThin) {
 /* k means k real colours. White is counted on its own on top of that, and any
    colour under 1% of the ink folds into its nearest neighbour, so edge noise
    does not become a phantom colour that prints as a grey or brown line. */
+/* k means k real colours. White is counted on its own on top of that, a cluster
+   made mostly of soft edge pixels is folded into the colour it sits on, and any
+   colour under 1% of the ink goes into its nearest neighbour — so a thin stroke
+   keeps its own colour instead of turning into a pale wash. */
 function quantize(data, w, h, k, alphaMin) {
   const n = w * h;
   const lab = new Float32Array(n * 3), rgbArr = new Uint8ClampedArray(n * 3);
@@ -801,6 +805,24 @@ function quantize(data, w, h, k, alphaMin) {
   const total = idx.length + whites.length;
   const labels = new Int32Array(n).fill(-1);
   if (!total) return { labels, pal: [], idx: [], count: 0 };
+
+  // a pixel is solid when its four neighbours are the same colour: edge pixels
+  // blended into the background are not, and must not become colours of their own
+  const core = new Uint8Array(n);
+  for (let y = 1; y < h - 1; y++) {
+    const row = y * w;
+    for (let x = 1; x < w - 1; x++) {
+      const i = row + x, p = i * 4;
+      const r = data[p], g = data[p + 1], b = data[p + 2];
+      if (data[p + 3] < alphaMin) continue;
+      const q1 = p + 4, q2 = p - 4, q3 = p + w * 4, q4 = p - w * 4;
+      if (Math.abs(data[q1] - r) > 8 || Math.abs(data[q1 + 1] - g) > 8 || Math.abs(data[q1 + 2] - b) > 8) continue;
+      if (Math.abs(data[q2] - r) > 8 || Math.abs(data[q2 + 1] - g) > 8 || Math.abs(data[q2 + 2] - b) > 8) continue;
+      if (Math.abs(data[q3] - r) > 8 || Math.abs(data[q3 + 1] - g) > 8 || Math.abs(data[q3 + 2] - b) > 8) continue;
+      if (Math.abs(data[q4] - r) > 8 || Math.abs(data[q4 + 1] - g) > 8 || Math.abs(data[q4 + 2] - b) > 8) continue;
+      core[i] = 1;
+    }
+  }
 
   const cent = [];
   if (idx.length) {
@@ -834,69 +856,117 @@ function quantize(data, w, h, k, alphaMin) {
       for (let c = 0; c < cent.length; c++) if (sum[c][3] > 0) cent[c] = [sum[c][0] / sum[c][3], sum[c][1] / sum[c][3], sum[c][2] / sum[c][3]];
     }
   }
+
   const nc = cent.length;
   const whiteId = whites.length ? nc : -1;
-  const cnt = new Array(nc + (whites.length ? 1 : 0)).fill(0);
-  const acc = cnt.map(() => [0, 0, 0]);
-  for (const i of idx) {
-    const L = [lab[i * 3], lab[i * 3 + 1], lab[i * 3 + 2]];
-    let bi = 0, bd = Infinity;
-    for (let c = 0; c < nc; c++) { const d = labDist(L, cent[c]); if (d < bd) { bd = d; bi = c; } }
-    labels[i] = bi; cnt[bi]++;
-    acc[bi][0] += rgbArr[i * 3]; acc[bi][1] += rgbArr[i * 3 + 1]; acc[bi][2] += rgbArr[i * 3 + 2];
-  }
-  if (whiteId >= 0) {
-    for (const i of whites) {
-      labels[i] = whiteId; cnt[whiteId]++;
-      acc[whiteId][0] += rgbArr[i * 3]; acc[whiteId][1] += rgbArr[i * 3 + 1]; acc[whiteId][2] += rgbArr[i * 3 + 2];
+  const slots = nc + (whites.length ? 1 : 0);
+  const cnt = new Array(slots).fill(0);
+  const accAll = cnt.map(() => [0, 0, 0]);
+  const cntCore = cnt.map(() => 0);
+  const accCore = cnt.map(() => [0, 0, 0]);
+  const acc = (i, c) => {
+    cnt[c]++;
+    accAll[c][0] += rgbArr[i * 3]; accAll[c][1] += rgbArr[i * 3 + 1]; accAll[c][2] += rgbArr[i * 3 + 2];
+    if (core[i]) {
+      cntCore[c]++;
+      accCore[c][0] += rgbArr[i * 3]; accCore[c][1] += rgbArr[i * 3 + 1]; accCore[c][2] += rgbArr[i * 3 + 2];
     }
+  };
+  for (let k2 = 0; k2 < idx.length; k2++) {
+    const i = idx[k2];
+    const L0 = lab[i * 3], L1 = lab[i * 3 + 1], L2 = lab[i * 3 + 2];
+    let bi = 0, bd = Infinity;
+    for (let c = 0; c < nc; c++) {
+      const c0 = cent[c];
+      const d = Math.abs(L0 - c0[0]) + Math.abs(L1 - c0[1]) + Math.abs(L2 - c0[2]);
+      if (d < bd) { bd = d; bi = c; }
+    }
+    labels[i] = bi;
+    acc(i, bi);
   }
-  // colours under 1% of the ink go into the nearest surviving colour
-  const MIN_SHARE = 0.01;
-  const alive = [];
-  for (let c = 0; c < cnt.length; c++) if (cnt[c]) alive.push(c);
-  const small = alive.filter(c => c !== whiteId && cnt[c] / total < MIN_SHARE);
-  const big = alive.filter(c => small.indexOf(c) < 0);
+  if (whiteId >= 0) for (const i of whites) { labels[i] = whiteId; acc(i, whiteId); }
+
+  const colourOf = (c) => cntCore[c]
+    ? [accCore[c][0] / cntCore[c], accCore[c][1] / cntCore[c], accCore[c][2] / cntCore[c]]
+    : [accAll[c][0] / cnt[c], accAll[c][1] / cnt[c], accAll[c][2] / cnt[c]];
+  const live = [];
+  for (let c = 0; c < slots; c++) if (cnt[c]) live.push(c);
+  const solidOnes = live.filter(c => cntCore[c] / cnt[c] >= 0.5);
   const map = new Map();
-  for (const c of small) {
-    const cl = rgb2lab(acc[c][0] / cnt[c], acc[c][1] / cnt[c], acc[c][2] / cnt[c]);
+  // soft-edge clusters fold into the nearest colour that has a solid core
+  for (const c of live) {
+    if (cntCore[c] / cnt[c] >= 0.5) continue;
+    const col = rgb2lab(...colourOf(c));
     let best = -1, bd = Infinity;
-    for (const d2 of big) {
-      const dl = rgb2lab(acc[d2][0] / cnt[d2], acc[d2][1] / cnt[d2], acc[d2][2] / cnt[d2]);
-      const dd = labDist(cl, dl);
+    for (const d2 of (solidOnes.length ? solidOnes : live)) {
+      if (d2 === c) continue;
+      const dd = labDist(col, rgb2lab(...colourOf(d2)));
       if (dd < bd) { bd = dd; best = d2; }
     }
     if (best >= 0) map.set(c, best);
   }
-  const order = alive.filter(c => !map.has(c));
+  // colours under 1% of the ink go into the nearest surviving colour
+  const MIN_SHARE = 0.01;
+  const sumOf = (c) => {
+    let t = 0;
+    for (let d2 = 0; d2 < slots; d2++) {
+      if (!cnt[d2]) continue;
+      let m = d2, guard = 0;
+      while (map.has(m) && guard++ < 12) m = map.get(m);
+      if (m === c) t += cnt[d2];
+    }
+    return t;
+  };
+  const survivors = live.filter(c => !map.has(c));
+  const small = survivors.filter(c => c !== whiteId && sumOf(c) / total < MIN_SHARE);
+  for (const c of small) {
+    const col = rgb2lab(...colourOf(c));
+    let best = -1, bd = Infinity;
+    for (const d2 of survivors) {
+      if (d2 === c || small.indexOf(d2) >= 0) continue;
+      const dd = labDist(col, rgb2lab(...colourOf(d2)));
+      if (dd < bd) { bd = dd; best = d2; }
+    }
+    if (best >= 0) map.set(c, best);
+  }
+  const order = survivors.filter(c => !map.has(c));
   const renum = new Map();
   order.forEach((c, i) => renum.set(c, i));
-  const palAcc = order.map(() => [0, 0, 0, 0]);
+  // final palette: colour from the solid pixels of the whole merged group
+  const finN = order.map(() => 0), finCore = order.map(() => 0);
+  const finAcc = order.map(() => [0, 0, 0]), finCoreAcc = order.map(() => [0, 0, 0]);
+  for (let c = 0; c < slots; c++) {
+    if (!cnt[c]) continue;
+    let m = c, guard = 0;
+    while (map.has(m) && guard++ < 12) m = map.get(m);
+    const r = renum.get(m);
+    if (r == null) continue;
+    finN[r] += cnt[c]; finCore[r] += cntCore[c];
+    for (let ch = 0; ch < 3; ch++) { finAcc[r][ch] += accAll[c][ch]; finCoreAcc[r][ch] += accCore[c][ch]; }
+  }
   for (let i = 0; i < n; i++) {
     const l = labels[i];
     if (l < 0) continue;
-    let t = l, guard = 0;
-    while (map.has(t) && guard++ < 12) t = map.get(t);
-    const r = renum.get(t);
-    if (r == null) { labels[i] = -1; continue; }
-    labels[i] = r;
-    palAcc[r][0] += rgbArr[i * 3]; palAcc[r][1] += rgbArr[i * 3 + 1]; palAcc[r][2] += rgbArr[i * 3 + 2]; palAcc[r][3]++;
+    let m = l, guard = 0;
+    while (map.has(m) && guard++ < 12) m = map.get(m);
+    const r = renum.get(m);
+    labels[i] = r == null ? -1 : r;
   }
   const pal = [];
   for (let r = 0; r < order.length; r++) {
-    const a = palAcc[r];
-    if (!a[3]) continue;
+    if (!finN[r]) continue;
+    const src = finCore[r] ? finCoreAcc[r] : finAcc[r];
+    const div = finCore[r] || finN[r];
     pal.push({
       id: pal.length,
-      hex: rgb2hex(a[0] / a[3], a[1] / a[3], a[2] / a[3]),
-      n: a[3], on: true, mapTo: null, white: order[r] === whiteId,
+      hex: rgb2hex(src[0] / div, src[1] / div, src[2] / div),
+      n: finN[r], on: true, mapTo: null, white: order[r] === whiteId,
     });
   }
-  // ids shifted if an empty cluster was skipped: fix the labels to match
   if (pal.length !== order.length) {
     const fix = new Map();
     let w2 = 0;
-    for (let r = 0; r < order.length; r++) { if (palAcc[r][3]) fix.set(r, w2++); }
+    for (let r = 0; r < order.length; r++) { if (finN[r]) fix.set(r, w2++); }
     for (let i = 0; i < n; i++) if (labels[i] >= 0) labels[i] = fix.get(labels[i]) ?? -1;
   }
   return { labels, pal, idx, count: total };
@@ -1008,7 +1078,13 @@ function cutMask(work, opts) {
     for (let i = 0; i < n; i++) m[i] = data[i * 4 + 3] > 110 ? 1 : 0;
     return { mask: m, w, h, bg: null, alphaSource: true };
   }
-  const bgs = borderColors(data, w, h);
+  const bgsAll = borderColors(data, w, h);
+  // only the colour that dominates the border is the background: a design that
+  // touches the edge used to be read as a second background and erased with it
+  const dom = bgsAll[0];
+  const bgShare = dom ? dom.share : 1;
+  const bgAmbiguous = bgsAll.length > 1 && bgShare < 0.6;
+  const bgs = dom ? [dom] : bgsAll;
   const tol = opts.tol || 28;
   const bgMask = new Uint8Array(n);
   const labs = new Map();
@@ -1046,7 +1122,7 @@ function cutMask(work, opts) {
   const mask = new Uint8Array(n);
   for (let i = 0; i < n; i++) mask[i] = removed[i] ? 0 : 1;
   dropIslands(mask, w, h, Math.max(12, Math.round(n * 0.0004)), true);
-  return { mask, w, h, bg: bgs, bgLum, removedShare: goneN / n };
+  return { mask, w, h, bg: bgs, bgLum, removedShare: goneN / n, bgShare, bgAmbiguous };
 }
 
 /* cut canvas at full resolution: source pixels with the mask as alpha */
