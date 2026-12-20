@@ -689,15 +689,156 @@ function labelNext() {
 
 /* ================= mode ================= */
 function setMode(m) {
-  S.mode = m;
+  /* path 3 is the same raster pipeline as path 1, only the entry screen differs,
+     so it keeps S.mode = "photo" and everything downstream stays untouched */
+  S.clientPath = (m === "client");
+  S.mode = m === "vector" ? "vector" : "photo";
   $("modePhoto").setAttribute("aria-pressed", String(m === "photo"));
   $("modeVector").setAttribute("aria-pressed", String(m === "vector"));
+  if ($("modeClient")) $("modeClient").setAttribute("aria-pressed", String(m === "client"));
   $("modeBadge").classList.remove("hidden");
-  $("modeBadge").textContent = m === "vector" ? "مسار ٢ — ألوان محددة" : "مسار ١ — صورة عادية";
+  $("modeBadge").textContent = m === "vector" ? "مسار ٢ — ألوان محددة" : m === "client" ? "مسار ٣ — صورة عميل" : "مسار ١ — صورة عادية";
+  if (m === "client") {
+    show("c-client");
+    $("c-client").scrollIntoView({ behavior: "smooth", block: "start" });
+    labelNext();
+    return;
+  }
   show("c-upload");
   $("c-upload").scrollIntoView({ behavior: "smooth", block: "start" });
   if (S.cut) { afterCut(); }
   labelNext();
+}
+
+/* ================= path 3: a client photo of a garment ================= */
+/* the artwork sits on fabric: four corners say where it is, and a homography
+   pulls it back to a rectangle. The bend sliders are there for curved fabric
+   and stay at zero for a straight shot. */
+const DEFAULT_CLIENT_QUAD = [[0.30, 0.25], [0.70, 0.25], [0.70, 0.60], [0.30, 0.60]];
+function renderClientDots() {
+  const wrap = $("clientWrap");
+  if (!wrap || !S.clientQuad) return;
+  wrap.querySelectorAll(".qdot").forEach((d) => {
+    const i = +d.dataset.c;
+    d.style.left = (S.clientQuad[i][0] * 100) + "%";
+    d.style.top = (S.clientQuad[i][1] * 100) + "%";
+  });
+}
+function homographyQuad(pts) {
+  const A = [], b = [];
+  const add = (u, v, x, y) => {
+    A.push([u, v, 1, 0, 0, 0, -u * x, -v * x]); b.push(x);
+    A.push([0, 0, 0, u, v, 1, -u * y, -v * y]); b.push(y);
+  };
+  add(0, 0, pts[0][0], pts[0][1]); add(1, 0, pts[1][0], pts[1][1]);
+  add(1, 1, pts[2][0], pts[2][1]); add(0, 1, pts[3][0], pts[3][1]);
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    let p = i;
+    for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r;
+    if (Math.abs(A[p][i]) < 1e-9) return null;
+    const tA = A[i]; A[i] = A[p]; A[p] = tA;
+    const tb = b[i]; b[i] = b[p]; b[p] = tb;
+    const dg = A[i][i];
+    for (let c = i; c < n; c++) A[i][c] /= dg;
+    b[i] /= dg;
+    for (let r = 0; r < n; r++) {
+      if (r === i) continue;
+      const f = A[r][i];
+      if (!f) continue;
+      for (let c = i; c < n; c++) A[r][c] -= f * A[i][c];
+      b[r] -= f * b[i];
+    }
+  }
+  return b;
+}
+async function rectifyClient() {
+  if (!S.clientSrc) { toast("ارفع صورة العميل الأول"); return; }
+  const img = S.clientSrc, W = img.width, H = img.height;
+  const q = S.clientQuad.map((p) => [p[0] * W, p[1] * H]);
+  const dist = (a2, b2) => Math.hypot(a2[0] - b2[0], a2[1] - b2[1]);
+  const top = dist(q[0], q[1]), bottom = dist(q[3], q[2]);
+  const left = dist(q[0], q[3]), right = dist(q[1], q[2]);
+  let ow = Math.max(16, Math.round((top + bottom) / 2));
+  let oh = Math.max(16, Math.round((left + right) / 2));
+  const cap = 2600, sc = Math.min(1, cap / Math.max(ow, oh));
+  ow = Math.max(16, Math.round(ow * sc)); oh = Math.max(16, Math.round(oh * sc));
+  const h = homographyQuad(q);
+  if (!h) { toast("النقط الأربعة مش مظبوطة — رتّبهم من أعلى شمال بالترتيب"); return; }
+  const src = ctx2(img).getImageData(0, 0, W, H).data;
+  const out = cv(ow, oh), g = ctx2(out);
+  const id = g.createImageData(ow, oh), d = id.data;
+  const bx = (S.bendX || 0) / 100, by = (S.bendY || 0) / 100;
+  for (let y = 0; y < oh; y++) {
+    const v = (y + 0.5) / oh;
+    for (let x = 0; x < ow; x++) {
+      let u = (x + 0.5) / ow;
+      let vv = v;
+      if (bx) u += bx * 0.12 * Math.sin(Math.PI * v);
+      if (by) vv += by * 0.12 * Math.sin(Math.PI * u);
+      const den = h[6] * u + h[7] * vv + 1;
+      const sx = (h[0] * u + h[1] * vv + h[2]) / den;
+      const sy = (h[3] * u + h[4] * vv + h[5]) / den;
+      const p = (y * ow + x) * 4;
+      if (sx < 0 || sy < 0 || sx >= W - 1 || sy >= H - 1) { d[p + 3] = 0; continue; }
+      const x0 = Math.floor(sx), y0 = Math.floor(sy);
+      const fx = sx - x0, fy = sy - y0;
+      const i00 = (y0 * W + x0) * 4, i10 = i00 + 4, i01 = i00 + W * 4, i11 = i01 + 4;
+      for (let c = 0; c < 3; c++) {
+        d[p + c] = Math.round(src[i00 + c] * (1 - fx) * (1 - fy) + src[i10 + c] * fx * (1 - fy) + src[i01 + c] * (1 - fx) * fy + src[i11 + c] * fx * fy);
+      }
+      d[p + 3] = 255;
+    }
+  }
+  g.putImageData(id, 0, 0);
+  S.src = out;
+  S.srcId = ++srcSeq;
+  S.srcBmpSent = false;
+  S.manualMask = null;
+  S.cropped = true;
+  S.work = fitCanvas(out, CUT_WORK_MAX);
+  show("c-cut");
+  await requestCut();
+  afterCut();
+  $("c-cut").scrollIntoView({ behavior: "smooth", block: "start" });
+  toast("التصميم اتفرد — كمّل التنضيف بالملقاط أو الفرشاة");
+}
+function bindClient() {
+  $("btnClientPick").onclick = () => $("fileClient").click();
+  $("fileClient").onchange = async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const url = URL.createObjectURL(f);
+    try {
+      const im = await loadImg(url);
+      const c = cv(im.width, im.height);
+      ctx2(c).drawImage(im, 0, 0);
+      S.clientSrc = c;
+      S.clientQuad = DEFAULT_CLIENT_QUAD.map((p) => p.slice());
+      $("clientImg").src = c.toDataURL("image/jpeg", 0.9);
+      $("clientBox").classList.remove("hidden");
+      renderClientDots();
+      toast("حدد أركان التصميم الأربعة");
+    } catch (err) { toast("الصورة مش مقروءة، جرّب صورة تانية"); }
+    URL.revokeObjectURL(url);
+  };
+  const wrap = $("clientWrap");
+  let drag = -1;
+  const frac = (e) => {
+    const b = $("clientImg").getBoundingClientRect();
+    return [Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)), Math.max(0, Math.min(1, (e.clientY - b.top) / b.height))];
+  };
+  wrap.querySelectorAll(".qdot").forEach((d) => d.addEventListener("pointerdown", (e) => { e.preventDefault(); drag = +d.dataset.c; }));
+  window.addEventListener("pointermove", (e) => { if (drag < 0) return; S.clientQuad[drag] = frac(e); renderClientDots(); });
+  window.addEventListener("pointerup", () => { drag = -1; });
+  $("btnClientWarp").onclick = () => {
+    const box = $("clientWarpBox");
+    const hidden = box.classList.toggle("hidden");
+    $("btnClientWarp").textContent = hidden ? "فيه ميل/انحناء" : "الانحناء مفتوح";
+  };
+  $("bendX").oninput = () => { S.bendX = +$("bendX").value; $("bendXVal").textContent = S.bendX; };
+  $("bendY").oninput = () => { S.bendY = +$("bendY").value; $("bendYVal").textContent = S.bendY; };
+  $("btnClientGo").onclick = rectifyClient;
 }
 
 /* ================= upload + cut ================= */
@@ -2609,6 +2750,8 @@ function wire() {
   $("feather").oninput = () => { S.feather = +$("feather").value; $("featherVal").textContent = S.feather.toFixed(1); recomputeCutSoon(); };
   $("innerBg").onchange = () => { S.innerBg = $("innerBg").value; requestCut(); };
   $("btnCutReset").onclick = () => { S.manualMask = null; wandHist = []; const ws = $("wandStatus"); if (ws) ws.textContent = ""; if (!$("wandBox").classList.contains("hidden")) wandRefresh(); S.tol = 28; S.innerBg = "auto"; $("tol").value = 28; $("tolVal").textContent = 28; $("innerBg").value = "auto"; requestCut(); };
+  $("modeClient").onclick = () => setMode("client");
+  bindClient();
   bindCrop();
   bindQuad();
   bindManage();
