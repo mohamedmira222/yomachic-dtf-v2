@@ -831,21 +831,25 @@ function rgb2hsv(r, g2, b2) {
   return [hh, mx ? df / mx : 0, mx];
 }
 function ringColor(g, w, h) {
+  /* the garment is the flat colour around the artwork: take the most common
+     colour in the outer band, so a shadow covering part of it does not win */
   const pad = Math.max(6, Math.round(Math.min(w, h) * 0.09));
   const d = g.getImageData(0, 0, w, h).data;
-  const acc = [[], [], []];
+  const bins = new Map();
   const push = (x, y) => {
     const p = (y * w + x) * 4;
     if (d[p + 3] < 200) return;
-    acc[0].push(d[p]); acc[1].push(d[p + 1]); acc[2].push(d[p + 2]);
+    const key = ((d[p] >> 4) << 8) | ((d[p + 1] >> 4) << 4) | (d[p + 2] >> 4);
+    const b = bins.get(key) || [0, 0, 0, 0];
+    b[0] += d[p]; b[1] += d[p + 1]; b[2] += d[p + 2]; b[3]++;
+    bins.set(key, b);
   };
-  /* corner patches, not a full ring: a shadow can reach the middle of an edge,
-     but the corners of the padded rectangle are always bare fabric */
-  for (let i = 0; i < pad; i++) for (let j = 0; j < pad; j++) {
-    push(i, j); push(w - 1 - i, j); push(i, h - 1 - j); push(w - 1 - i, h - 1 - j);
-  }
-  const med = (a) => { a.sort((p, q) => p - q); return a[Math.floor(a.length / 2)] || 0; };
-  return [med(acc[0]), med(acc[1]), med(acc[2])];
+  for (let x = 0; x < w; x++) for (let y = 0; y < pad; y++) { push(x, y); push(x, h - 1 - y); }
+  for (let y = 0; y < h; y++) for (let x = 0; x < pad; x++) { push(x, y); push(w - 1 - x, y); }
+  let best = null;
+  for (const b of bins.values()) if (!best || b[3] > best[3]) best = b;
+  if (!best) return null;
+  return [Math.round(best[0] / best[3]), Math.round(best[1] / best[3]), Math.round(best[2] / best[3])];
 }
 function shadowMask() {
   if (!S.work) return;
