@@ -2253,6 +2253,7 @@ function openManage() {
   for (const cid of STEP_ORDER) { const c = $(cid); if (c) c.classList.add("collapsed"); }
   $("c-manage").classList.remove("hidden");
   renderManage();
+  previewSoon();
   $("c-manage").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
