@@ -829,11 +829,26 @@ function quantize(data, w, h, k, alphaMin) {
     const step = Math.max(1, Math.floor(idx.length / 6000));
     const samples = [];
     for (let i = 0; i < idx.length; i += step) samples.push(idx[i]);
-    let seed = 12345;
-    const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
-    const f = samples[Math.floor(rnd() * samples.length)];
-    cent.push([lab[f * 3], lab[f * 3 + 1], lab[f * 3 + 2]]);
     const kk = Math.max(1, Math.min(k, idx.length));
+    // seed from the colours that actually cover the artwork: farthest-point
+    // seeding put two seeds inside one big flat area, and two real colours
+    // (navy and purple, say) came out as a third colour that is not in the design
+    const hist = new Map();
+    for (let q = 0; q < idx.length; q++) {
+      const i = idx[q], p = i * 4;
+      const key = ((data[p] >> 3) << 10) | ((data[p + 1] >> 3) << 5) | (data[p + 2] >> 3);
+      const e = hist.get(key);
+      if (e) e.n++; else hist.set(key, { n: 1, rgb: [data[p], data[p + 1], data[p + 2]] });
+    }
+    const cand = Array.from(hist.values()).sort((a, b) => b.n - a.n).slice(0, 64);
+    for (const c of cand) {
+      if (cent.length >= kk) break;
+      const L = rgb2lab(c.rgb[0], c.rgb[1], c.rgb[2]);
+      let far = true;
+      for (const s of cent) if (labDist(L, s) < 8) { far = false; break; }
+      if (far) cent.push(L);
+    }
+    // fewer distinct colours than k: top the seeds up with the farthest points
     while (cent.length < kk) {
       let best = null, bestD = -1;
       for (const s of samples) {
