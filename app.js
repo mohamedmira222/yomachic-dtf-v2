@@ -802,7 +802,7 @@ async function rectifyClient() {
   g.putImageData(id, 0, 0);
   /* the outer ring is the fabric margin, so it carries the garment colour that
      the shadow remover compares against */
-  S.garment = ringColor(g, ow, oh);
+  S.garment = photoGarment(S.clientSrc, q);
   S.src = out;
   S.srcId = ++srcSeq;
   S.srcBmpSent = false;
@@ -830,22 +830,26 @@ function rgb2hsv(r, g2, b2) {
   }
   return [hh, mx ? df / mx : 0, mx];
 }
-function ringColor(g, w, h) {
-  /* the garment is the flat colour around the artwork: take the most common
-     colour in the outer band, so a shadow covering part of it does not win */
-  const pad = Math.max(6, Math.round(Math.min(w, h) * 0.09));
-  const d = g.getImageData(0, 0, w, h).data;
+function photoGarment(img, q) {
+  /* the fabric around the design is the most common colour in the photo outside
+     the design's own box, so a wide shadow inside the crop cannot win */
+  const W = img.width, H = img.height;
+  const d = ctx2(img).getImageData(0, 0, W, H).data;
+  const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]);
+  const x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+  const y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
   const bins = new Map();
-  const push = (x, y) => {
-    const p = (y * w + x) * 4;
-    if (d[p + 3] < 200) return;
-    const key = ((d[p] >> 4) << 8) | ((d[p + 1] >> 4) << 4) | (d[p + 2] >> 4);
-    const b = bins.get(key) || [0, 0, 0, 0];
-    b[0] += d[p]; b[1] += d[p + 1]; b[2] += d[p + 2]; b[3]++;
-    bins.set(key, b);
-  };
-  for (let x = 0; x < w; x++) for (let y = 0; y < pad; y++) { push(x, y); push(x, h - 1 - y); }
-  for (let y = 0; y < h; y++) for (let x = 0; x < pad; x++) { push(x, y); push(w - 1 - x, y); }
+  const step = Math.max(1, Math.round(Math.min(W, H) / 400));
+  for (let y = 0; y < H; y += step) {
+    for (let x = 0; x < W; x += step) {
+      if (x >= x0 && x <= x1 && y >= y0 && y <= y1) continue;
+      const p = (y * W + x) * 4;
+      const key = ((d[p] >> 4) << 8) | ((d[p + 1] >> 4) << 4) | (d[p + 2] >> 4);
+      const b = bins.get(key) || [0, 0, 0, 0];
+      b[0] += d[p]; b[1] += d[p + 1]; b[2] += d[p + 2]; b[3]++;
+      bins.set(key, b);
+    }
+  }
   let best = null;
   for (const b of bins.values()) if (!best || b[3] > best[3]) best = b;
   if (!best) return null;
