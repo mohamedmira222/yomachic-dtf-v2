@@ -1492,9 +1492,13 @@ function deleteColor(id) {
 }
 
 function doMerge() {
-  const from = +$("mergeFrom").dataset.from;
+  /* colour ids start at 0, so a falsy check here used to refuse the first
+     colour on the list and the merge never ran */
+  const raw = $("mergeFrom").dataset.from;
+  const from = (raw === undefined || raw === null || raw === "") ? NaN : +raw;
   const to = +$("mergeFrom").value;
-  if (!from || isNaN(to)) { toast("اختار اللون الأول من زرار «ادمج في…»"); return; }
+  if (isNaN(from) || isNaN(to)) { toast("اختار اللون الأول من زرار «ادمج في…»"); return; }
+  if (from === to) { toast("اختار لونين مختلفين"); return; }
   const p = S.pal.find(x => x.id === from);
   if (!p) return;
   pushPalUndo();
