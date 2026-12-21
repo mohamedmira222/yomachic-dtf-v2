@@ -717,6 +717,7 @@ function saveDesignToFilm() {
     thumb: $("designPreview").src,
   };
   const before = S.film.length;
+  item.nativeDpi = (S.design && S.design.nativeDpi) || null;
   S.film.push(item);
   renderFilm();
   updateFilmCount();
@@ -2028,6 +2029,7 @@ async function addToFilm() {
     sizing: "real",
     thumb: $("designPreview").src,
   };
+  item.nativeDpi = (S.design && S.design.nativeDpi) || null;
   S.film.push(item);
   renderFilm();
   updateFilmCount();
