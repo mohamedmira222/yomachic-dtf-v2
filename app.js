@@ -719,7 +719,7 @@ function saveDesignToFilm() {
   const before = S.film.length;
   item.nativeDpi = (S.design && S.design.nativeDpi) || null;
   item.cutOpaque = S.clientPath ? cutOpaqueShare(item) : null;
-  item.photoShare = S.clientPath ? cutPhotoShare(item.raster, S.clientPhotoPal) : null;
+  item.photoShare = S.clientPath ? cutPhotoShare(item.raster, S.clientPhotoPal, S.garment) : null;
   if (S.clientPath) {
     /* kept so a blocked design can be reopened and cleaned by hand later */
     item.clientSrc = S.src;
@@ -964,7 +964,7 @@ async function saveFixCut() {
   it.thumb = filmThumbFor(raster);
   it.clientMask = S.manualMask ? S.manualMask.slice() : null;
   it.cutOpaque = cutOpaqueShare(it);
-  it.photoShare = cutPhotoShare(it.raster, S.clientPhotoPal || it.clientPal);
+  it.photoShare = cutPhotoShare(it.raster, S.clientPhotoPal || it.clientPal, S.garment || it.clientGarment);
   it.nativeDpi = Math.round(raster.width / (it.wCm / 2.54)) || it.nativeDpi;
   S.editingItem = null;
   const b = $("btnFixSave");
@@ -2103,7 +2103,7 @@ async function addToFilm() {
   };
   item.nativeDpi = (S.design && S.design.nativeDpi) || null;
   item.cutOpaque = S.clientPath ? cutOpaqueShare(item) : null;
-  item.photoShare = S.clientPath ? cutPhotoShare(item.raster, S.clientPhotoPal) : null;
+  item.photoShare = S.clientPath ? cutPhotoShare(item.raster, S.clientPhotoPal, S.garment) : null;
   if (S.clientPath) {
     /* kept so a blocked design can be reopened and cleaned by hand later */
     item.clientSrc = S.src;
@@ -2658,21 +2658,59 @@ function photoPalette(img, q) {
   out.sort((a, b) => b[3] - a[3]);
   return out.slice(0, 12).map((c) => [c[0], c[1], c[2]]);
 }
-function cutPhotoShare(canvas, pal) {
+function cutPhotoShare(canvas, pal, garment) {
   if (!canvas || !pal || !pal.length) return null;
   const w = canvas.width, h = canvas.height;
   if (!w || !h) return null;
   const d = dataOf(canvas);
-  let hit = 0;
-  for (let i = 0; i < w * h; i++) {
+  const area = w * h;
+  const hit = new Int32Array(area).fill(-1);
+  const hits = new Array(pal.length).fill(0);
+  let photo = 0;
+  for (let i = 0; i < area; i++) {
     const p = i * 4;
     if (d[p + 3] < 40) continue;
     for (let k = 0; k < pal.length; k++) {
       const c = pal[k];
-      if (Math.abs(d[p] - c[0]) + Math.abs(d[p + 1] - c[1]) + Math.abs(d[p + 2] - c[2]) <= 45) { hit++; break; }
+      if (Math.abs(d[p] - c[0]) + Math.abs(d[p + 1] - c[1]) + Math.abs(d[p + 2] - c[2]) <= 45) { hit[i] = k; hits[k]++; photo++; break; }
     }
   }
-  return hit / (w * h);
+  if (!photo) return 0;
+  /* the biggest solid block of each colour: fabric, shadow and leftover
+     background arrive as one large region, the design's own ink does not */
+  const block = new Array(pal.length).fill(0);
+  const seen = new Uint8Array(area);
+  const stack = new Int32Array(area);
+  for (let i = 0; i < area; i++) {
+    const k = hit[i];
+    if (k < 0 || seen[i]) continue;
+    let sp = 0, size = 0;
+    stack[sp++] = i; seen[i] = 1;
+    while (sp) {
+      const j = stack[--sp]; size++;
+      const x = j % w, y = (j - x) / w;
+      if (x > 0 && hit[j - 1] === k && !seen[j - 1]) { seen[j - 1] = 1; stack[sp++] = j - 1; }
+      if (x < w - 1 && hit[j + 1] === k && !seen[j + 1]) { seen[j + 1] = 1; stack[sp++] = j + 1; }
+      if (y > 0 && hit[j - w] === k && !seen[j - w]) { seen[j - w] = 1; stack[sp++] = j - w; }
+      if (y < h - 1 && hit[j + w] === k && !seen[j + w]) { seen[j + w] = 1; stack[sp++] = j + w; }
+    }
+    if (size > block[k]) block[k] = size;
+  }
+  /* a colour is the design's own when it covers a real part of the cut, it is
+     far from the fabric colour around the design, and it never arrives as one
+     solid block. such a colour stops counting as background, otherwise a white
+     design photographed on a white background can never pass however well the
+     cut is cleaned. fabric and background leftovers stay close to the fabric
+     colour or come in solid blocks, so they keep counting. */
+  let count = 0;
+  for (let k = 0; k < pal.length; k++) {
+    if (!hits[k]) continue;
+    const c = pal[k];
+    const far = garment ? Math.abs(c[0] - garment[0]) + Math.abs(c[1] - garment[1]) + Math.abs(c[2] - garment[2]) > 120 : false;
+    const ink = hits[k] / area >= 0.01 && far && block[k] / area < 0.05;
+    if (!ink) count += hits[k];
+  }
+  return count / area;
 }
 
 /* the two signals that stop a print, shared by the review panel and the film
