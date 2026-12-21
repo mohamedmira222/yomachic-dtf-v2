@@ -2156,12 +2156,12 @@ async function doNest() {
       <div class="stat"><b>${res.placed.length}</b><span>تصميم</span></div>
       <div class="stat"><b>${dpi}</b><span>DPI</span></div>
     </div>
-    <p class="hint">عرض الفيلم ٥٨ سم، والملف النهائي ${pxW} × ${pxH} بكسل${sections > 1 ? ` — هينزل <b>${sections} ملفات</b>، والقطع بينهم في فراغ بين التصاميم مش في نص تصميم (${split.cuts.slice(1, -1).map(c => (c / (dpi / 2.54)).toFixed(1) + " سم").join(" / ")}). كل جزء بيبدأ بعد آخر تصميم في الجزء اللي قبله` : ""}.</p>`;
+    <p class="hint">عرض الفيلم ٥٨ سم، والملف النهائي ${pxW} × ${pxH} بكسل — <b>صورة PNG واحدة</b> بالطول الكامل، خلفية شفافة، والتصاميم في أماكنها.</p>`;
   $("nestOut").appendChild(wrap);
   const btn = document.createElement("button");
   btn.className = "primary";
   btn.style.marginTop = "10px";
-  btn.textContent = `نزّل الفيلم — ${sections > 1 ? sections + " ملفات" : "ملف واحد"} ٣٠٠ DPI`;
+  btn.textContent = `نزّل الفيلم — ملف واحد ٣٠٠ DPI`;
   btn.onclick = () => exportSheet();
   $("nestOut").appendChild(btn);
   const svgBtn = document.createElement("button");
@@ -2205,64 +2205,101 @@ async function drawSheet(placed, usedCm, dpi, bg, forPreview) {
   return c;
 }
 
+/* ---- one PNG for the whole film, transparent, at 300 DPI ----
+   the film can be longer than one canvas can hold on a phone, so the sheet is
+   drawn in strips and the PNG is written by streaming: one file, any length. */
+function pngChunk(type, data) {
+  const out = new Uint8Array(12 + data.length);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, data.length);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  out.set(data, 8);
+  dv.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+  return out;
+}
+
+async function streamFilmPng(pxW, pxH, dpi, drawStrip, onProgress) {
+  const parts = [];
+  const sig = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const ihdr = new Uint8Array(13);
+  const dv = new DataView(ihdr.buffer);
+  dv.setUint32(0, pxW);
+  dv.setUint32(4, pxH);
+  ihdr[8] = 8;      // bit depth
+  ihdr[9] = 6;      // RGBA
+  ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  const ppm = Math.round(dpi / 0.0254);
+  const phys = new Uint8Array(9);
+  const pv = new DataView(phys.buffer);
+  pv.setUint32(0, ppm); pv.setUint32(4, ppm); phys[8] = 1;
+  parts.push(sig, pngChunk("IHDR", ihdr), pngChunk("pHYs", phys));
+
+  const cs = new CompressionStream("deflate");
+  const writer = cs.writable.getWriter();
+  const reader = cs.readable.getReader();
+  const idat = [];
+  const pump = (async () => {
+    for (;;) { const r = await reader.read(); if (r.done) break; idat.push(r.value); }
+  })();
+  const STRIP = 384;
+  const rowBytes = pxW * 4 + 1;
+  for (let y = 0; y < pxH; y += STRIP) {
+    const h = Math.min(STRIP, pxH - y);
+    const c = cv(pxW, h), g = ctx2(c);
+    g.clearRect(0, 0, pxW, h);
+    drawStrip(y, h, g);
+    const d = g.getImageData(0, 0, pxW, h).data;
+    const rows = new Uint8Array(h * rowBytes);
+    for (let r = 0; r < h; r++) {
+      rows[r * rowBytes] = 0;
+      rows.set(d.subarray(r * pxW * 4, (r + 1) * pxW * 4), r * rowBytes + 1);
+    }
+    await writer.write(rows);
+    if (onProgress) onProgress(Math.min(1, (y + h) / pxH));
+    await new Promise(r => setTimeout(r, 0));
+  }
+  await writer.close();
+  await pump;
+  let total = 0;
+  for (const b of idat) total += b.length;
+  const big = new Uint8Array(total);
+  let off = 0;
+  for (const b of idat) { big.set(b, off); off += b.length; }
+  const MAXC = 1 << 20;
+  for (let i = 0; i < big.length; i += MAXC) parts.push(pngChunk("IDAT", big.subarray(i, Math.min(big.length, i + MAXC))));
+  parts.push(pngChunk("IEND", new Uint8Array(0)));
+  return new Blob(parts, { type: "image/png" });
+}
+
 async function exportSheet() {
   if (!S.sheet) return;
   const { placed, usedCm, dpi, pxW } = S.sheet;
   const cutLines = $("cutLines").checked;
-  const cuts = (S.sheet.cuts && S.sheet.cuts.length > 1) ? S.sheet.cuts : [0, Math.round(usedCm / 2.54 * dpi)];
-  const sections = cuts.length - 1;
-  const totalPx = cuts[cuts.length - 1];
+  const pxH = Math.round(usedCm / 2.54 * dpi);
   const cm = dpi / 2.54;
-  for (let s = 0; s < sections; s++) {
-    const y0 = cuts[s], hPx = cuts[s + 1] - cuts[s];
-    const name = sections > 1
-      ? `film-58cm-part${s + 1}of${sections}-${(hPx / cm).toFixed(0)}cm-300dpi.png`
-      : `film-58x${usedCm.toFixed(0)}cm-300dpi.png`;
-    if (canWorker) {
-      /* the sheet is drawn and PNG-encoded in the worker; the page stays alive */
-      const payload = { placed: [], pxW, pxH: hPx, y0, dpi, margin: MARGIN, cutLines, withBg: true };
-      const transfer = [];
-      for (const p of placed) {
-        let bmp;
-        if (p.kind === "vector" && p.svg) {
-          const tw = Math.max(1, Math.round(p.rot === 90 ? p.hCm * cm : p.wCm * cm));
-          const th = Math.max(1, Math.round(p.rot === 90 ? p.wCm * cm : p.hCm * cm));
-          bmp = await createImageBitmap(await renderSvg(p.svg, tw, th));
-        } else {
-          bmp = await createImageBitmap(p.raster);
-        }
-        payload.placed.push({ x: p.x, y: p.y, wCm: p.wCm, hCm: p.hCm, rot: p.rot, kind: p.kind, bmp });
-        transfer.push(bmp);
-      }
-      const d = await inWorker("sheet", payload, transfer,
-        sections > 1 ? `بنجهّز الجزء ${s + 1} من ${sections} — ٥٨ سم ٣٠٠ DPI…` : "بنجهّز الفيلم ٥٨ سم ٣٠٠ DPI…");
-      busyHide();
-      S.sheetMs = (S.sheetMs || 0) + (d.ms || 0);
-      await savePng(d.blob, name, dpi);
-    } else {
-      const wPx = pxW;
-    const c = cv(wPx, hPx), g = ctx2(c);
-    g.fillStyle = "#ffffff"; g.fillRect(0, 0, wPx, hPx);
-    const cm = dpi / 2.54;
+  const name = `film-58x${usedCm.toFixed(0)}cm-300dpi.png`;
+  const art = new Map();
+  for (const p of placed) {
+    const w = p.wCm * cm, h = p.hCm * cm;
+    art.set(p, p.rot === 90 ? await renderItemAt(p, Math.round(h), Math.round(w)) : await renderItemAt(p, Math.round(w), Math.round(h)));
+  }
+  const btn = $("btnNest");
+  if (btn) { btn.dataset.idle = btn.textContent; btn.disabled = true; }
+  const blob = await streamFilmPng(pxW, pxH, dpi, (y0, hh, g) => {
     for (const p of placed) {
       const x = (p.x + MARGIN) * cm, y = (p.y + MARGIN) * cm - y0, w = p.wCm * cm, h = p.hCm * cm;
-      if (y + h < 0 || y > hPx) continue;
-      const art = p.rot === 90
-        ? await renderItemAt(p, Math.round(h), Math.round(w))
-        : await renderItemAt(p, Math.round(w), Math.round(h));
+      if (y + h < 0 || y > hh) continue;
+      const a = art.get(p);
       if (p.rot === 90) {
         g.save(); g.translate(x + w / 2, y + h / 2); g.rotate(Math.PI / 2);
-        g.drawImage(art, -h / 2, -w / 2, h, w); g.restore();
+        g.drawImage(a, -h / 2, -w / 2, h, w); g.restore();
       } else {
-        g.drawImage(art, x, y, w, h);
+        g.drawImage(a, x, y, w, h);
       }
       if (cutLines) {
         g.save();
         g.strokeStyle = "rgba(120,120,120,.85)";
         g.lineWidth = Math.max(1, cm * 0.03);
-        g.setLineDash([]);
-        // corner marks sit 2 mm outside the artwork: a dashed box on the edge
-        // would print its own grey line on the design
         const off = cm * 0.2, arm = Math.min(w, h) * 0.12;
         const ex0 = x - off, ey0 = y - off, ex1 = x + w + off, ey1 = y + h + off;
         for (const [cx, cy, dx, dy] of [[ex0, ey0, 1, 1], [ex1, ey0, -1, 1], [ex0, ey1, 1, -1], [ex1, ey1, -1, -1]]) {
@@ -2273,22 +2310,19 @@ async function exportSheet() {
         g.restore();
       }
     }
-    const name = sections > 1
-      ? `film-58cm-part${s + 1}of${sections}-${(hPx / cm).toFixed(0)}cm-300dpi.png`
-      : `film-58x${usedCm.toFixed(0)}cm-300dpi.png`;
-    await new Promise(res => c.toBlob(b => { savePng(b, name, dpi); res(); }, "image/png"));
-    await new Promise(r => setTimeout(r, 350));
-    }
-  }
+  }, (pct) => { if (btn) btn.textContent = `بنجهّز الفيلم ٥٨ سم ٣٠٠ DPI… ${Math.round(pct * 100)}%`; });
+  if (btn) { btn.disabled = false; btn.textContent = btn.dataset.idle || "رتّب الفيلم ونزّل الملف"; }
+  saveBlob(blob, name);
+  const mb = (blob.size / 1048576).toFixed(1);
   const out = $("nestOut");
   if (out) {
     const line = document.createElement("p");
     line.className = "ok";
     line.style.marginTop = "10px";
-    line.innerHTML = `نزل الملف: عرض <b class="num">58 سم</b> × طول <b class="num">${usedCm.toFixed(1)} سم</b> — <b class="num">${sections}</b> ملف، <b class="num">${dpi} DPI</b>. الملف ده هو اللي يروح للطابعة زي ما هو.`;
+    line.innerHTML = `نزل ملف واحد: عرض <b class="num">58 سم</b> × طول <b class="num">${usedCm.toFixed(1)} سم</b> — <b class="num">${dpi} DPI</b>، خلفية شفافة، حجمه <b class="num">${mb} ميجا</b>. الملف ده هو اللي يروح للطابعة زي ما هو.`;
     out.appendChild(line);
   }
-  toast(sections > 1 ? "الملفات نزلت" : "الملف نزل", 3000);
+  toast("الملف نزل — صورة واحدة بالطول الكامل", 3000);
 }
 
 async function downloadLastDesign() {
