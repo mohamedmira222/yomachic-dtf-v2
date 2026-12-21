@@ -1543,13 +1543,16 @@ async function doUpscale() {
 }
 
 /* ================= AI detail upscale: Swin2SR lightweight x2 ================= */
-/* a real super-resolution model, not a resize. it runs on the cut, never on the
-   photo: with the white background still behind the design the model puts a
-   white fringe on every edge (42% of the 3px edge band went light, against 4%
-   from the plain resize). tiles of 512 with a 32px overlap keep the memory
-   small enough for a phone, and nothing is sharpened afterwards. */
-const AI_MODEL = "swin2sr-lightweight-x2%20(5).onnx";
-const AI_TILE = 512, AI_OVL = 32, AI_PAD = 8, AI_CACHE = "dtf-ai-model-v1";
+/* a real super-resolution model, not a resize. three things make it print-ready:
+   1. it runs on the cut, never on the photo (with the white background behind
+      the design the model paints a white fringe on every edge);
+   2. the cut's edge pixels still hold some of the old background colour, so each
+      one is un-mixed against the background before the model sees it;
+   3. it keeps going until the artwork reaches 300 DPI at the chosen print size,
+      not a fixed number of steps.
+   nothing is sharpened afterwards. */
+const AI_MODEL = "swin2sr-lightweight-x2.onnx";
+const AI_TILE = 512, AI_OVL = 32, AI_PAD = 8, AI_CACHE = "dtf-ai-model-v2";
 let aiOrt = null, aiSess = null, aiBusy = false;
 
 async function aiOrtLib() {
@@ -1602,6 +1605,58 @@ async function aiSession(prog) {
   return aiSess;
 }
 
+/* the cut keeps the old background colour under its soft edge, so a half
+   transparent pixel is really a mix of design and background. solve
+   C = a*F + (1-a)*B for F, then fill the fully transparent side from the
+   design's own colour, never with white. */
+function aiCleanEdges(canvas) {
+  const W = canvas.width, H = canvas.height, n = W * H;
+  const sd = dataOf(canvas);
+  let br = 0, bgc = 0, bb = 0, m = 0;
+  for (let i = 0; i < n; i++) {
+    if (sd[i * 4 + 3] < 16) { br += sd[i * 4]; bgc += sd[i * 4 + 1]; bb += sd[i * 4 + 2]; m++; }
+  }
+  if (m) { br /= m; bgc /= m; bb /= m; } else { br = bgc = bb = 255; }
+  const fill = new Uint8ClampedArray(sd);
+  const know = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = sd[i * 4 + 3] / 255;
+    if (a <= 0.04) continue;
+    const f0 = (sd[i * 4] - (1 - a) * br) / a;
+    const f1 = (sd[i * 4 + 1] - (1 - a) * bgc) / a;
+    const f2 = (sd[i * 4 + 2] - (1 - a) * bb) / a;
+    fill[i * 4] = Math.max(0, Math.min(255, f0));
+    fill[i * 4 + 1] = Math.max(0, Math.min(255, f1));
+    fill[i * 4 + 2] = Math.max(0, Math.min(255, f2));
+    if (a > 0.6) know[i] = 1;
+  }
+  for (let pass = 0; pass < 8; pass++) {
+    const add = [];
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x;
+        if (know[i]) continue;
+        let r = 0, g = 0, b = 0, k = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const yy = y + dy;
+          if (yy < 0 || yy >= H) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const xx = x + dx;
+            if (xx < 0 || xx >= W) continue;
+            const j = yy * W + xx;
+            if (!know[j]) continue;
+            r += fill[j * 4]; g += fill[j * 4 + 1]; b += fill[j * 4 + 2]; k++;
+          }
+        }
+        if (k) add.push([i, r / k, g / k, b / k]);
+      }
+    }
+    if (!add.length) break;
+    for (const a of add) { fill[a[0] * 4] = a[1]; fill[a[0] * 4 + 1] = a[2]; fill[a[0] * 4 + 2] = a[3]; know[a[0]] = 1; }
+  }
+  return { fill, sd, W, H };
+}
+
 async function aiRunTile(ort, sess, rgba, w, h) {
   const n = w * h;
   const x = new Float32Array(3 * n);
@@ -1614,45 +1669,10 @@ async function aiRunTile(ort, sess, rgba, w, h) {
   return out.reconstruction.data;
 }
 
-/* every tile is written with a feathered weight, so the 32px overlap blends
-   instead of leaving a seam at the print */
-async function aiUpscale(prog) {
-  const ort = await aiOrtLib();
-  const sess = await aiSession(prog);
-  const src = S.cut, W = src.width, H = src.height, sd = dataOf(src);
-  /* the cut keeps the old background colour under its transparent pixels. fed
-     straight in, the model turns that into a white fringe on every edge, so the
-     transparent side is first filled with the design's own colour. */
-  const fill = new Uint8ClampedArray(sd);
-  const know = new Uint8Array(W * H);
-  let known = 0;
-  for (let i = 0; i < W * H; i++) { if (sd[i * 4 + 3] > 128) { know[i] = 1; known++; } }
-  if (known && known < W * H) {
-    for (let pass = 0; pass < 8; pass++) {
-      const add = [];
-      for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
-          const i = y * W + x;
-          if (know[i]) continue;
-          let r = 0, g = 0, b = 0, k = 0;
-          for (let dy = -1; dy <= 1; dy++) {
-            const yy = y + dy;
-            if (yy < 0 || yy >= H) continue;
-            for (let dx = -1; dx <= 1; dx++) {
-              const xx = x + dx;
-              if (xx < 0 || xx >= W) continue;
-              const j = yy * W + xx;
-              if (!know[j]) continue;
-              r += fill[j * 4]; g += fill[j * 4 + 1]; b += fill[j * 4 + 2]; k++;
-            }
-          }
-          if (k) add.push([i, r / k, g / k, b / k]);
-        }
-      }
-      if (!add.length) break;
-      for (const [i, r, g, b] of add) { fill[i * 4] = r; fill[i * 4 + 1] = g; fill[i * 4 + 2] = b; know[i] = 1; }
-    }
-  }
+/* one doubling pass. every tile is written with a feathered weight, so the 32px
+   overlap blends instead of leaving a seam at the print */
+async function aiPass(ort, sess, canvas, label, prog) {
+  const { fill, sd, W, H } = aiCleanEdges(canvas);
   const OW = W * 2, OH = H * 2;
   const acc = new Float32Array(OW * OH * 3), wsum = new Float32Array(OW * OH);
   const step = AI_TILE - AI_OVL;
@@ -1697,7 +1717,7 @@ async function aiUpscale(prog) {
         }
       }
       done++;
-      prog(1, "بيرفع التفاصيل… " + done + "/" + total);
+      prog("بيرفع التفاصيل… " + label + " — " + done + "/" + total);
       await new Promise((r) => setTimeout(r, 0));
     }
   }
@@ -1727,20 +1747,37 @@ async function doAiDetail() {
   const t0 = Date.now();
   try {
     say("بيجهّز الموديل…");
-    const up = await aiUpscale((p, t) => say(t));
-    S.photoUp = up;
-    S.upMs = Date.now() - t0;
+    const ort = await aiOrtLib();
+    const sess = await aiSession((p, t) => say(t));
     const area = curArea();
-    const [wCm, hCm] = S.design ? [S.design.wCm, S.design.hCm] : fitIn(area.w, area.h, up.width / up.height);
-    const realDpi = Math.round(up.width / (wCm / 2.54));
-    S.photoUpInfo = { wCm, hCm, dpi: 300, pxW: up.width, pxH: up.height, tw: up.width, th: up.height, realDpi, ai: true };
+    const [wCm, hCm] = S.design ? [S.design.wCm, S.design.hCm] : fitIn(area.w, area.h, S.cut.width / S.cut.height);
+    const targetW = Math.round((wCm / 2.54) * 300), targetH = Math.round((hCm / 2.54) * 300);
+    const need = Math.max(targetW / S.cut.width, targetH / S.cut.height);
+    let passes = Math.min(3, Math.max(1, Math.floor(Math.log2(Math.max(1, need)))));
+    if (need > 1 && passes < 1) passes = 1;
+    let cur = S.cut;
+    for (let p = 0; p < passes; p++) cur = await aiPass(ort, sess, cur, p + 1 + "/" + passes, (t) => say(t));
+    /* the model doubles, so the last little bit to the exact print size is a
+       plain resize. it is only allowed to be a small step. */
+    const left = Math.max(targetW / cur.width, targetH / cur.height);
+    if (left > 1.001) {
+      const w2 = Math.round(cur.width * Math.min(left, 1.4)), h2 = Math.round(cur.height * Math.min(left, 1.4));
+      const n = cv(w2, h2), g = ctx2(n);
+      g.imageSmoothingQuality = "high";
+      g.drawImage(cur, 0, 0, w2, h2);
+      cur = n;
+    }
+    S.photoUp = cur;
+    S.upMs = Date.now() - t0;
+    const realDpi = Math.round(cur.width / (wCm / 2.54));
+    S.photoUpInfo = { wCm, hCm, dpi: 300, pxW: cur.width, pxH: cur.height, tw: cur.width, th: cur.height, realDpi, ai: true, passes };
     $("upOut").innerHTML = `
       <div class="stats" style="margin-top:10px">
-        <div class="stat"><b>${up.width} × ${up.height}</b><span>بكسل بعد رفع التفاصيل</span></div>
+        <div class="stat"><b>${cur.width} × ${cur.height}</b><span>بكسل بعد رفع التفاصيل</span></div>
         <div class="stat"><b style="${realDpi < 300 ? "color:#8b2a20" : ""}">${realDpi}</b><span>DPI فعلي عند ${wCm} × ${hCm} سم</span></div>
-        <div class="stat"><b>×2</b><span>الموديل</span></div>
+        <div class="stat"><b>×${passes * 2}${left > 1.001 ? "+" : ""}</b><span>الموديل</span></div>
       </div>
-      <p class="hint">رفع تفاصيل بموديل (Swin2SR x2) على القص بعد شيل الخلفية، من غير أي شحذ. الحساب اتعمل في ${(S.upMs / 1000).toFixed(1)} ثانية. الماستر المحسّن محفوظ وجاهز للفيلم.</p>`;
+      <p class="hint">رفع تفاصيل بموديل (Swin2SR x2) على القص بعد شيل الخلفية، من غير أي شحذ. ${passes} تمريرة${left > 1.001 ? " + تكبير بسيط للمقاس النهائي" : ""}. الحساب اتعمل في ${(S.upMs / 1000).toFixed(1)} ثانية.</p>`;
     updateDesign();
     toast("التفاصيل اترفعت — الماستر جاهز", 3000);
   } catch (e) {
