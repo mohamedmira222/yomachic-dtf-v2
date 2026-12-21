@@ -2319,7 +2319,7 @@ async function exportSheet() {
     const line = document.createElement("p");
     line.className = "ok";
     line.style.marginTop = "10px";
-    line.innerHTML = `نزل ملف واحد: عرض <b class="num">58 سم</b> × طول <b class="num">${usedCm.toFixed(1)} سم</b> — <b class="num">${dpi} DPI</b>، خلفية شفافة، حجمه <b class="num">${mb} ميجا</b>. الملف ده هو اللي يروح للطابعة زي ما هو.`;
+    line.innerHTML = `نزل ملف واحد: عرض <b class="num">58</b> سم × طول <b class="num">${usedCm.toFixed(1)}</b> سم — <b class="num">${dpi}</b> DPI، خلفية شفافة، حجمه <b class="num">${mb}</b> ميجا. الملف ده هو اللي يروح للطابعة زي ما هو.`;
     out.appendChild(line);
   }
   toast("الملف نزل — صورة واحدة بالطول الكامل", 3000);
@@ -2425,7 +2425,7 @@ function renderManage() {
     <div class="stat"><b>${n}</b><span>${n === 1 ? "تصميم" : "تصاميم"}${pieces > n ? ` · ${pieces} نسخة` : ""}</span></div>
     <div class="stat"><b>${FILM_W} سم</b><span>عرض الفيلم</span></div>
     <div class="stat"><b>${usedCm ? usedCm.toFixed(1) + " سم" : "—"}</b><span>طول الفيلم المستخدم</span></div>
-    <div class="stat"><b>${usedCm ? '<span class="num">' + (waste * 100).toFixed(0) + "%</span>" : "—"}</b><span>الهدر</span></div>
+    <div class="stat"><b>${usedCm ? '<span class="num">' + (waste * 100).toFixed(0) + "</span>%" : "—"}</b><span>الهدر</span></div>
     <div class="stat"><b>${cost ? Math.round(cost) + " ج" : "—"}</b><span>تكلفة الفيلم التقريبية</span></div>
     ${n > 1 ? `<div class="stat"><b>${perDesign ? perDesign.toFixed(1) + " ج" : "—"}</b><span>نصيب التصميم</span></div>` : ""}
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;grid-column:1/-1">
@@ -2546,7 +2546,7 @@ function renderPreflight(placed, usedCm, waste) {
   if (!S.film.length) { box.innerHTML = ""; return; }
   const rows = [];
   const pieces = totalCopies();
-  rows.push({ k: "ok", t: `الفيلم <b class="num">${FILM_W} سم</b> عرض — <b class="num">${pieces}</b> قطعة${pieces > S.film.length ? ` من <b class="num">${S.film.length}</b> تصميم` : ""}` });
+  rows.push({ k: "ok", t: `عرض الفيلم <b class="num">${FILM_W}</b> سم — <b class="num">${pieces}</b> قطعة${pieces > S.film.length ? ` من <b class="num">${S.film.length}</b> تصميم` : ""}` });
   let bad = 0, warn = 0;
   S.film.forEach((it, i) => {
     const area = areaFor(it);
@@ -2563,11 +2563,11 @@ function renderPreflight(placed, usedCm, waste) {
     if (k === "bad") bad++; else if (k === "warn") warn++;
     rows.push({
       k: over && k === "ok" ? "warn" : k,
-      t: `<b>${i + 1}. صورة</b> — عرض <span class="num">${it.wCm}</span> × طول <span class="num">${it.hCm}</span> سم، <span class="num">${dpi || "?"} DPI ملف</span>${nat ? ` / <span class="num">${nat} DPI تفاصيل</span>` : ""}${nat && nat < 240 ? " (الأصل أقل من ٢٤٠ — الرفع بيحسّن الحواف بس مش بيخلق تفاصيل)" : k === "ok" ? " ✓" : k === "warn" ? " (أقل من ٣٠٠ — مقبول للحدود)" : " (منخفض — هتطلع ناعمة)"}${over ? ` — أكبر من مساحة ${sizeLabel(it.sizeName)} ${PLACE_LABEL[it.place]}` : ""}`,
+      t: `<b>${i + 1}. صورة</b> — عرض <span class="num">${it.wCm}</span> × طول <span class="num">${it.hCm}</span> سم، <span class="num">${dpi || "?"}</span> DPI ملف${nat ? ` / <span class="num">${nat}</span> DPI تفاصيل` : ""}${nat && nat < 240 ? " (الأصل أقل من ٢٤٠ — الرفع بيحسّن الحواف بس مش بيخلق تفاصيل)" : k === "ok" ? " ✓" : k === "warn" ? " (أقل من ٣٠٠ — مقبول للحدود)" : " (منخفض — هتطلع ناعمة)"}${over ? ` — أكبر من مساحة ${sizeLabel(it.sizeName)} ${PLACE_LABEL[it.place]}` : ""}`,
     });
   });
-  if (!placed) { rows.push({ k: "bad", t: `في تصميم أكبر من عرض الفيلم (<span class="num">${FILM_W} سم</span>) — صغّره أو شيله` }); bad++; }
-  if (placed) rows.push({ k: waste > 0.45 ? "warn" : "ok", t: `طول الفيلم <span class="num">${usedCm.toFixed(1)} سم</span> — الهدر <span class="num">${(waste * 100).toFixed(0)}%</span>` });
+  if (!placed) { rows.push({ k: "bad", t: `في تصميم أكبر من عرض الفيلم (<span class="num">${FILM_W}</span> سم) — صغّره أو شيله` }); bad++; }
+  if (placed) rows.push({ k: waste > 0.45 ? "warn" : "ok", t: `طول الفيلم <span class="num">${usedCm.toFixed(1)}</span> سم — الهدر <span class="num">${(waste * 100).toFixed(0)}</span>%` });
   const icon = { ok: "✓", warn: "!", bad: "✕" };
   const verdict = bad ? "فيه حاجة لازم تتظبط قبل الطباعة" : warn ? "جاهز، بس راجع التحذيرات" : "جاهز للطباعة";
   box.innerHTML = `<div class="pf">
