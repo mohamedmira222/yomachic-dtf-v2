@@ -718,6 +718,7 @@ function saveDesignToFilm() {
   };
   const before = S.film.length;
   item.nativeDpi = (S.design && S.design.nativeDpi) || null;
+  item.cutOpaque = S.clientPath ? cutOpaqueShare(item) : null;
   S.film.push(item);
   renderFilm();
   updateFilmCount();
@@ -2030,6 +2031,7 @@ async function addToFilm() {
     thumb: $("designPreview").src,
   };
   item.nativeDpi = (S.design && S.design.nativeDpi) || null;
+  item.cutOpaque = S.clientPath ? cutOpaqueShare(item) : null;
   S.film.push(item);
   renderFilm();
   updateFilmCount();
@@ -2540,6 +2542,16 @@ function renderManage() {
 
 /* what a print operator checks before sending the film: every piece at 300 DPI,
    nothing bigger than its print area, and a length that fits the roll */
+/* the share of the cut that is still opaque. a client photo whose four dots sit
+   off the garment comes back as one solid rectangle: nothing was recognised as
+   background, so the whole block would print. this is the guard for that. */
+function cutOpaqueShare(it) {
+  if (!it || it.kind === "vector" || !it.raster) return null;
+  const w = it.raster.width, h = it.raster.height;
+  if (!w || !h) return null;
+  return countAlpha(it.raster) / (w * h);
+}
+
 function renderPreflight(placed, usedCm, waste) {
   const box = $("mngPreflight");
   if (!box) return;
@@ -2565,6 +2577,10 @@ function renderPreflight(placed, usedCm, waste) {
       k: over && k === "ok" ? "warn" : k,
       t: `<b>${i + 1}. صورة</b> — عرض <span class="num">${it.wCm}</span> × طول <span class="num">${it.hCm}</span> سم، <span class="num">${dpi || "?"}</span> DPI ملف${nat ? ` / <span class="num">${nat}</span> DPI تفاصيل` : ""}${nat && nat < 240 ? " (الأصل أقل من ٢٤٠ — الرفع بيحسّن الحواف بس مش بيخلق تفاصيل)" : k === "ok" ? " ✓" : k === "warn" ? " (أقل من ٣٠٠ — مقبول للحدود)" : " (منخفض — هتطلع ناعمة)"}${over ? ` — أكبر من مساحة ${sizeLabel(it.sizeName)} ${PLACE_LABEL[it.place]}` : ""}`,
     });
+    if (it.cutOpaque != null && it.cutOpaque >= 0.95) {
+      rows.push({ k: "bad", t: `<b>${i + 1}. صورة</b> — <b>القص مش لاقي حواف التصميم</b>: <span class="num">${Math.round(it.cutOpaque * 100)}%</span> من القص معتم. النقط الأربع غالباً برّه القماش — ظبط النقط أو ارفع صورة أوضح. السطر ده مانع للطباعة.` });
+      bad++;
+    }
   });
   if (!placed) { rows.push({ k: "bad", t: `في تصميم أكبر من عرض الفيلم (<span class="num">${FILM_W}</span> سم) — صغّره أو شيله` }); bad++; }
   if (placed) rows.push({ k: waste > 0.45 ? "warn" : "ok", t: `طول الفيلم <span class="num">${usedCm.toFixed(1)}</span> سم — الهدر <span class="num">${(waste * 100).toFixed(0)}</span>%` });
