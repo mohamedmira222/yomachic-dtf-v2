@@ -720,6 +720,14 @@ function saveDesignToFilm() {
   item.nativeDpi = (S.design && S.design.nativeDpi) || null;
   item.cutOpaque = S.clientPath ? cutOpaqueShare(item) : null;
   item.photoShare = S.clientPath ? cutPhotoShare(item.raster, S.clientPhotoPal) : null;
+  if (S.clientPath) {
+    /* kept so a blocked design can be reopened and cleaned by hand later */
+    item.clientSrc = S.src;
+    item.clientQuad = S.clientQuad ? S.clientQuad.map((p) => p.slice()) : null;
+    item.clientMask = S.manualMask ? S.manualMask.slice() : null;
+    item.clientGarment = S.garment ? S.garment.slice() : null;
+    item.clientPal = S.clientPhotoPal ? S.clientPhotoPal.map((c) => c.slice()) : null;
+  }
   S.film.push(item);
   renderFilm();
   updateFilmCount();
@@ -753,6 +761,7 @@ function finishAndStartNew() {
 }
 
 function nextCard() {
+  if (S.editingItem) { S.editingItem = null; const bf = $("btnFixSave"); if (bf) bf.classList.add("hidden"); }
   if (!S.mode) { toast("اختار المسار الأول"); return; }
   if (!S.cut) { toast("ارفع صورة التصميم الأول"); $("c-upload").scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   const order = stepOrder();
@@ -904,6 +913,66 @@ async function rectifyClient() {
   $("c-cut").scrollIntoView({ behavior: "smooth", block: "start" });
   toast("التصميم اتفرد — كمّل التنضيف بالملقاط أو الفرشاة");
 }
+/* a blocked design goes back to the cut step with its own source, its four
+   dots and the manual mask, and comes back to the same slot when saved */
+function startFixCut(id) {
+  const it = S.film.find((x) => x.id === id);
+  if (!it || !it.clientSrc) { toast("التصميم ده مش من مسار صورة العميل — مفيش قص يتصلح"); return; }
+  S.clientPath = true;
+  S.editingItem = id;
+  S.src = it.clientSrc;
+  S.srcId = ++srcSeq;
+  S.srcBmpSent = false;
+  S.cropped = true;
+  S.photoUp = null;
+  S.work = fitCanvas(it.clientSrc, CUT_WORK_MAX);
+  const n = S.work.width * S.work.height;
+  S.manualMask = it.clientMask && it.clientMask.length === n ? it.clientMask.slice() : null;
+  S.garment = it.clientGarment ? it.clientGarment.slice() : null;
+  S.clientPhotoPal = it.clientPal ? it.clientPal.map((c) => c.slice()) : null;
+  S.clientQuad = it.clientQuad ? it.clientQuad.map((p) => p.slice()) : null;
+  show("c-cut");
+  requestCut();
+  afterCut();
+  clientShadowBtn();
+  fixSaveButton();
+  $("c-cut").scrollIntoView({ behavior: "smooth", block: "start" });
+  toast("عدّل القص بالفرشاة أو الملقاط، وبعدين اضغط «احفظ التعديل في الفيلم»", 4000);
+}
+function fixSaveButton() {
+  let b = $("btnFixSave");
+  if (!b) {
+    const row = document.querySelector("#c-cut .row");
+    if (!row) return;
+    b = document.createElement("button");
+    b.className = "primary small";
+    b.id = "btnFixSave";
+    b.textContent = "احفظ التعديل في الفيلم";
+    b.onclick = saveFixCut;
+    row.appendChild(b);
+  }
+  b.classList.toggle("hidden", !S.editingItem);
+}
+async function saveFixCut() {
+  const id = S.editingItem;
+  if (!id) return;
+  const it = S.film.find((x) => x.id === id);
+  if (!it) { S.editingItem = null; const b0 = $("btnFixSave"); if (b0) b0.classList.add("hidden"); return; }
+  const raster = S.photoUp || S.cut;
+  if (!raster) { toast("مفيش قص جاهز"); return; }
+  it.raster = raster;
+  it.thumb = filmThumbFor(raster);
+  it.clientMask = S.manualMask ? S.manualMask.slice() : null;
+  it.cutOpaque = cutOpaqueShare(it);
+  it.photoShare = cutPhotoShare(it.raster, S.clientPhotoPal || it.clientPal);
+  it.nativeDpi = Math.round(raster.width / (it.wCm / 2.54)) || it.nativeDpi;
+  S.editingItem = null;
+  const b = $("btnFixSave");
+  if (b) b.classList.add("hidden");
+  openManage();
+  toast("التعديل اتحفظ في نفس مكان التصميم — الحارس أعاد الحساب", 3200);
+}
+
 /* ================= path 3: taking the fabric shadow out ================= */
 function rgb2hsv(r, g2, b2) {
   r /= 255; g2 /= 255; b2 /= 255;
@@ -2035,6 +2104,14 @@ async function addToFilm() {
   item.nativeDpi = (S.design && S.design.nativeDpi) || null;
   item.cutOpaque = S.clientPath ? cutOpaqueShare(item) : null;
   item.photoShare = S.clientPath ? cutPhotoShare(item.raster, S.clientPhotoPal) : null;
+  if (S.clientPath) {
+    /* kept so a blocked design can be reopened and cleaned by hand later */
+    item.clientSrc = S.src;
+    item.clientQuad = S.clientQuad ? S.clientQuad.map((p) => p.slice()) : null;
+    item.clientMask = S.manualMask ? S.manualMask.slice() : null;
+    item.clientGarment = S.garment ? S.garment.slice() : null;
+    item.clientPal = S.clientPhotoPal ? S.clientPhotoPal.map((c) => c.slice()) : null;
+  }
   S.film.push(item);
   renderFilm();
   updateFilmCount();
@@ -2483,6 +2560,7 @@ function renderManage() {
           <span class="mng-size"><input type="number" data-w="${it.id}" value="${it.wCm}" min="2" max="${PRESS_MAX}" step="0.5"><i>×</i><input type="number" data-h="${it.id}" value="${it.hCm}" min="2" max="${PRESS_MAX}" step="0.5"></span>
           <span class="mng-cm">سم</span>
         </div>
+        ${itemBlocked(it) && it.clientSrc ? `<div class="mng-r"><button class="ghost small" data-fix="${it.id}">صحّح القص</button></div>` : ""}
         <div class="mng-r">
           <span class="mng-cm">عدد النسخ</span>
           <input type="number" data-copies="${it.id}" value="${copiesOf(it)}" min="1" max="${MAX_COPIES}" step="1" style="width:58px;text-align:center;direction:ltr;font-size:13px;padding:6px 4px">
@@ -2496,6 +2574,7 @@ function renderManage() {
     : `<span style="color:#8b2a20">في تصميم أكبر من عرض الفيلم (${FILM_W} سم) — صغّره أو شيله.</span>`;
 
   const find = (id) => S.film.find(x => x.id === id);
+  list.querySelectorAll("[data-fix]").forEach(b => b.onclick = () => startFixCut(b.dataset.fix));
   list.querySelectorAll("[data-up]").forEach(b => b.onclick = () => moveItem(b.dataset.up, -1));
   list.querySelectorAll("[data-down]").forEach(b => b.onclick = () => moveItem(b.dataset.down, +1));
   list.querySelectorAll("[data-del]").forEach(b => b.onclick = () => removeFilmItem(b.dataset.del));
@@ -2596,6 +2675,15 @@ function cutPhotoShare(canvas, pal) {
   return hit / (w * h);
 }
 
+/* the two signals that stop a print, shared by the review panel and the film
+   list so the "fix the cut" button can never disagree with the red row */
+function itemBlocked(it) {
+  if (!it) return false;
+  if (it.cutOpaque != null && it.cutOpaque >= 0.95) return true;
+  if (it.photoShare != null && it.photoShare >= PHOTO_SHARE_MAX) return true;
+  return false;
+}
+
 function cutOpaqueShare(it) {
   if (!it || it.kind === "vector" || !it.raster) return null;
   const w = it.raster.width, h = it.raster.height;
@@ -2628,7 +2716,7 @@ function renderPreflight(placed, usedCm, waste) {
       k: over && k === "ok" ? "warn" : k,
       t: `<b>${i + 1}. صورة</b> — عرض <span class="num">${it.wCm}</span> × طول <span class="num">${it.hCm}</span> سم، <span class="num">${dpi || "?"}</span> DPI ملف${nat ? ` / <span class="num">${nat}</span> DPI تفاصيل` : ""}${nat && nat < 240 ? " (الأصل أقل من ٢٤٠ — الرفع بيحسّن الحواف بس مش بيخلق تفاصيل)" : k === "ok" ? " ✓" : k === "warn" ? " (أقل من ٣٠٠ — مقبول للحدود)" : " (منخفض — هتطلع ناعمة)"}${over ? ` — أكبر من مساحة ${sizeLabel(it.sizeName)} ${PLACE_LABEL[it.place]}` : ""}`,
     });
-    const badCut = (it.cutOpaque != null && it.cutOpaque >= 0.95) || (it.photoShare != null && it.photoShare >= PHOTO_SHARE_MAX);
+    const badCut = itemBlocked(it);
     if (badCut) {
       const bits = [];
       if (it.cutOpaque != null) bits.push(`<span class="num">${Math.round(it.cutOpaque * 100)}%</span> من القص معتم`);
