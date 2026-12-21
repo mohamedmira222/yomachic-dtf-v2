@@ -1542,6 +1542,193 @@ async function doUpscale() {
   updateDesign();
 }
 
+/* ================= AI detail upscale: Swin2SR lightweight x2 ================= */
+/* a real super-resolution model, not a resize. it runs on the cut, never on the
+   photo: with the white background still behind the design the model puts a
+   white fringe on every edge (42% of the 3px edge band went light, against 4%
+   from the plain resize). tiles of 512 with a 32px overlap keep the memory
+   small enough for a phone, and nothing is sharpened afterwards. */
+const AI_MODEL = "swin2sr-lightweight-x2%20(5).onnx";
+const AI_TILE = 512, AI_OVL = 32, AI_PAD = 8, AI_CACHE = "dtf-ai-model-v1";
+let aiOrt = null, aiSess = null, aiBusy = false;
+
+async function aiOrtLib() {
+  if (aiOrt) return aiOrt;
+  const m = await import("https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.mjs");
+  try {
+    m.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/";
+    m.env.wasm.numThreads = 1;
+  } catch (e) {}
+  aiOrt = m;
+  return m;
+}
+
+async function aiBytes(prog) {
+  try {
+    const c = await caches.open(AI_CACHE);
+    const hit = await c.match(AI_MODEL);
+    if (hit) return await hit.arrayBuffer();
+  } catch (e) {}
+  const res = await fetch(AI_MODEL);
+  if (!res.ok) throw new Error("ملف الموديل مش موجود (" + res.status + ")");
+  const total = +res.headers.get("content-length") || 0;
+  let buf;
+  if (res.body && total) {
+    const rd = res.body.getReader();
+    const parts = [];
+    let got = 0;
+    for (;;) {
+      const r = await rd.read();
+      if (r.done) break;
+      parts.push(r.value);
+      got += r.value.length;
+      prog(got / total, "بينزّل الموديل " + (got / 1048576).toFixed(1) + " ميجا");
+    }
+    buf = await new Blob(parts).arrayBuffer();
+  } else buf = await res.arrayBuffer();
+  try {
+    const c = await caches.open(AI_CACHE);
+    await c.put(AI_MODEL, new Response(buf.slice(0)));
+  } catch (e) {}
+  return buf;
+}
+
+async function aiSession(prog) {
+  if (aiSess) return aiSess;
+  const ort = await aiOrtLib();
+  const buf = await aiBytes(prog);
+  prog(1, "بيحمّل الموديل…");
+  aiSess = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
+  return aiSess;
+}
+
+async function aiRunTile(ort, sess, rgba, w, h) {
+  const n = w * h;
+  const x = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) {
+    x[i] = rgba[i * 4] / 255;
+    x[n + i] = rgba[i * 4 + 1] / 255;
+    x[2 * n + i] = rgba[i * 4 + 2] / 255;
+  }
+  const out = await sess.run({ pixel_values: new ort.Tensor("float32", x, [1, 3, h, w]) });
+  return out.reconstruction.data;
+}
+
+/* every tile is written with a feathered weight, so the 32px overlap blends
+   instead of leaving a seam at the print */
+async function aiUpscale(prog) {
+  const ort = await aiOrtLib();
+  const sess = await aiSession(prog);
+  const src = S.cut, W = src.width, H = src.height, sd = dataOf(src);
+  const OW = W * 2, OH = H * 2;
+  const acc = new Float32Array(OW * OH * 3), wsum = new Float32Array(OW * OH);
+  const step = AI_TILE - AI_OVL;
+  const xs = [], ys = [];
+  for (let x = 0; x < W; x += step) { xs.push(x); if (x + AI_TILE >= W) break; }
+  for (let y = 0; y < H; y += step) { ys.push(y); if (y + AI_TILE >= H) break; }
+  const total = xs.length * ys.length;
+  let done = 0;
+  for (const y of ys) {
+    for (const x of xs) {
+      const tw = Math.min(AI_TILE, W - x), th = Math.min(AI_TILE, H - y);
+      const pw = Math.ceil(tw / AI_PAD) * AI_PAD, ph = Math.ceil(th / AI_PAD) * AI_PAD;
+      const tile = new Uint8ClampedArray(pw * ph * 4);
+      for (let j = 0; j < ph; j++) {
+        for (let i = 0; i < pw; i++) {
+          const sx = Math.min(W - 1, x + i), sy = Math.min(H - 1, y + j);
+          const si = (sy * W + sx) * 4, di = (j * pw + i) * 4;
+          tile[di] = sd[si];
+          tile[di + 1] = sd[si + 1];
+          tile[di + 2] = sd[si + 2];
+          tile[di + 3] = 255;
+        }
+      }
+      const res = await aiRunTile(ort, sess, tile, pw, ph);
+      const rw = pw * 2;
+      for (let j = 0; j < th * 2; j++) {
+        const oy = y * 2 + j;
+        if (oy >= OH) break;
+        for (let i = 0; i < tw * 2; i++) {
+          const ox = x * 2 + i;
+          if (ox >= OW) break;
+          let wx = 1, wy = 1;
+          if (x > 0 && i < AI_OVL * 2) wx = i / (AI_OVL * 2);
+          if (y > 0 && j < AI_OVL * 2) wy = j / (AI_OVL * 2);
+          const w = Math.max(0.0001, wx * wy);
+          const si = (j * rw + i) * 3;
+          const di = oy * OW + ox;
+          acc[di * 3] += res[si] * w;
+          acc[di * 3 + 1] += res[si + 1] * w;
+          acc[di * 3 + 2] += res[si + 2] * w;
+          wsum[di] += w;
+        }
+      }
+      done++;
+      prog(1, "بيرفع التفاصيل… " + done + "/" + total);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+  const out = cv(OW, OH), og = ctx2(out);
+  const id = og.createImageData(OW, OH);
+  const d = id.data;
+  for (let i = 0; i < OW * OH; i++) {
+    const w = wsum[i] || 1;
+    d[i * 4] = Math.max(0, Math.min(255, Math.round((acc[i * 3] / w) * 255)));
+    d[i * 4 + 1] = Math.max(0, Math.min(255, Math.round((acc[i * 3 + 1] / w) * 255)));
+    d[i * 4 + 2] = Math.max(0, Math.min(255, Math.round((acc[i * 3 + 2] / w) * 255)));
+    d[i * 4 + 3] = sd[i * 4 + 3];
+  }
+  og.putImageData(id, 0, 0);
+  return out;
+}
+
+async function doAiDetail() {
+  if (aiBusy) return;
+  if (!S.cut) { toast("مفيش قص جاهز"); return; }
+  const btn = $("btnAiUp");
+  const idle = btn ? btn.textContent : "";
+  const say = (t) => { if (btn) btn.innerHTML = `<span class="spinner"></span>${t}`; };
+  aiBusy = true;
+  const t0 = Date.now();
+  try {
+    say("بيجهّز الموديل…");
+    const up = await aiUpscale((p, t) => say(t));
+    S.photoUp = up;
+    S.upMs = Date.now() - t0;
+    const area = curArea();
+    const [wCm, hCm] = S.design ? [S.design.wCm, S.design.hCm] : fitIn(area.w, area.h, up.width / up.height);
+    const realDpi = Math.round(up.width / (wCm / 2.54));
+    S.photoUpInfo = { wCm, hCm, dpi: 300, pxW: up.width, pxH: up.height, tw: up.width, th: up.height, realDpi, ai: true };
+    $("upOut").innerHTML = `
+      <div class="stats" style="margin-top:10px">
+        <div class="stat"><b>${up.width} × ${up.height}</b><span>بكسل بعد رفع التفاصيل</span></div>
+        <div class="stat"><b style="${realDpi < 300 ? "color:#8b2a20" : ""}">${realDpi}</b><span>DPI فعلي عند ${wCm} × ${hCm} سم</span></div>
+        <div class="stat"><b>×2</b><span>الموديل</span></div>
+      </div>
+      <p class="hint">رفع تفاصيل بموديل (Swin2SR x2) على القص بعد شيل الخلفية، من غير أي شحذ. الحساب اتعمل في ${(S.upMs / 1000).toFixed(1)} ثانية. الماستر المحسّن محفوظ وجاهز للفيلم.</p>`;
+    updateDesign();
+    toast("التفاصيل اترفعت — الماستر جاهز", 3000);
+  } catch (e) {
+    toast("الموديل مشتغلش: " + (e && e.message ? e.message : e), 6000);
+  } finally {
+    aiBusy = false;
+    if (btn) btn.textContent = idle || "رفع تفاصيل (AI)";
+  }
+}
+
+/* the button lives next to «رفع الجودة» and leaves that path untouched */
+function aiWire() {
+  const up = $("btnUpscale");
+  if (!up || $("btnAiUp")) return;
+  const b = document.createElement("button");
+  b.id = "btnAiUp";
+  b.className = "ghost";
+  b.style.marginTop = "8px";
+  b.textContent = "رفع تفاصيل (AI)";
+  b.onclick = heavy(doAiDetail);
+  up.insertAdjacentElement("afterend", b);
+}
+
 /* ================= vector path ================= */
 function paletteUI() {
   const box = $("palette");
@@ -3553,6 +3740,7 @@ function wire() {
   window.addEventListener("pointerup", () => { painting = false; });
 
   $("btnUpscale").onclick = heavy(doUpscale);
+aiWire();
   $("qTarget").onchange = () => photoPanel();
   const doVectorSoon = (() => { let t = 0; return () => { clearTimeout(t); t = setTimeout(doVector, 220); }; })();
   $("btnPalUndo").onclick = undoPalette;
