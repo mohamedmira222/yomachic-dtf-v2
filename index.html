@@ -2299,6 +2299,9 @@ function buildVector(cut, k, smooth) {
   /* a small logo traced at its own size gives stepped letters when printed,
      so the source is raised to the tracing resolution first */
   const maxSide = Math.max(cut.width, cut.height);
+  /* a small logo needs the extra smoothing even when the slider is at zero */
+  const smallSrc = Math.min(cut.width, cut.height) < 600;
+  if (smallSrc && smooth < 2) smooth = 2;
   let work;
   if (maxSide < VEC_WORK_MAX) {
     const s = VEC_WORK_MAX / maxSide;
@@ -2307,6 +2310,7 @@ function buildVector(cut, k, smooth) {
     work = fitCanvas(cut, VEC_WORK_MAX);
   }
   const w = work.width, h = work.height, n = w * h;
+  const up = work.width / cut.width;
   const data = dataOf(work);
   const q = quantize(data, w, h, k, 140);
   // the soft edge pixels are still mixed with the background colour, so they get
@@ -2323,8 +2327,8 @@ function buildVector(cut, k, smooth) {
     if (smooth >= 2) { mask = morphMask(mask, w, h, 1, false); mask = morphMask(mask, w, h, 1, true); }
     dropIslands(mask, w, h, Math.max(4, Math.round(n * 0.00002)), true);
     const polys = DTFX_contours(mask, w, h, 6);
-    const win = smooth >= 2 ? 2 : 1;
-    const eps = 0.6 + 0.35 * smooth;
+    const win = Math.max(1, Math.min(6, Math.round(up * (smooth >= 2 ? 0.7 : 0.45))));
+    const eps = (0.6 + 0.35 * smooth) * Math.max(1, Math.min(6, up * 0.9));
     let d = "", area = 0;
     for (let ring of polys) {
       if (ring.length > 2 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]) ring = ring.slice(0, -1);
