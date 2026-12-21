@@ -2364,6 +2364,11 @@ function renderDsz() {
   };
 }
 
+/* the price of one metre of printed 58 cm film, kept between sessions */
+function filmPrice() {
+  try { return Math.max(0, +(localStorage.getItem("dtf_price_m") || 0)); } catch (e) { return 0; }
+}
+
 function renderManage() {
   const list = $("mngList"), stats = $("mngStats");
   renderDsz();
@@ -2377,11 +2382,30 @@ function renderManage() {
   }
   const area = placed ? placed.reduce((a, p) => a + p.wCm * p.hCm, 0) : 0;
   const waste = usedCm ? 1 - area / (FILM_W * usedCm) : 0;
+  /* the film is priced by the metre: the operator types what a metre of printed
+     film costs and the summary shows the cost of this film and per design */
+  const price = filmPrice();
+  const cost = price && usedCm ? (usedCm / 100) * price : 0;
+  const perDesign = cost && n ? cost / n : 0;
   stats.innerHTML = `
     <div class="stat"><b>${n}</b><span>${n === 1 ? "تصميم" : "تصاميم"}${pieces > n ? ` · ${pieces} نسخة` : ""}</span></div>
     <div class="stat"><b>${FILM_W} سم</b><span>عرض الفيلم</span></div>
     <div class="stat"><b>${usedCm ? usedCm.toFixed(1) + " سم" : "—"}</b><span>طول الفيلم المستخدم</span></div>
-    <div class="stat"><b>${usedCm ? '<span class="num">' + (waste * 100).toFixed(0) + "%</span>" : "—"}</b><span>الهدر</span></div>`;
+    <div class="stat"><b>${usedCm ? '<span class="num">' + (waste * 100).toFixed(0) + "%</span>" : "—"}</b><span>الهدر</span></div>
+    <div class="stat"><b>${cost ? Math.round(cost) + " ج" : "—"}</b><span>تكلفة الفيلم التقريبية</span></div>
+    ${n > 1 ? `<div class="stat"><b>${perDesign ? perDesign.toFixed(1) + " ج" : "—"}</b><span>نصيب التصميم</span></div>` : ""}
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;grid-column:1/-1">
+      <label for="priceM" style="font-weight:700">سعر المتر (ج)</label>
+      <input id="priceM" type="number" inputmode="decimal" min="0" step="1" style="width:110px;padding:8px;border-radius:10px;border:1px solid var(--line2)" value="${price || ""}" placeholder="مثال 150">
+      <span class="hint" id="priceNote">${price ? (usedCm ? "الطول " + (usedCm / 100).toFixed(2) + " م × " + price + " ج" : "") : "حدّد سعر المتر لحساب التكلفة"}</span>
+    </div>`;
+  const pi = $("priceM");
+  if (pi) pi.onchange = () => {
+    const v = Math.max(0, +pi.value || 0);
+    try { localStorage.setItem("dtf_price_m", String(v)); } catch (e) {}
+    renderManage();
+    previewSoon();
+  };
   renderPreflight(placed, usedCm, waste);
 
   if (!n) {
