@@ -713,6 +713,7 @@ function saveDesignToFilm() {
     pxW: S.design.pxW, pxH: S.design.pxH,
     realCm: [S.design.wCm, S.design.hCm],
     sizing: "real",
+    nativeDpi: (S.design && S.design.nativeDpi) || null,
     thumb: $("designPreview").src,
   };
   const before = S.film.length;
@@ -1168,6 +1169,12 @@ function renderCutPreview() {
       : ` شوفه على الأبيض والأسود فوق — لو فيه حتة زيادة أو ناقصة، استخدم الفرشاة.`)
     + (st.bgAmbiguous
       ? `<br><span style="color:#8b5a20"><b>الخلفية مش لون واحد واضح:</b> أكبر لون في حدود الصورة بيغطي <b>${(st.bgShare * 100).toFixed(0)}%</b> بس، فالأداة استخدمت اللون الغالب لوحده ومشالتش التاني. لو فيه لون تاني محتاج يتشال، اختار «تتشال» من «الخلفية اللي جوّه التصميم».</span>`
+      : "")
+    + (st.smallDropped
+      ? `<br><span style="color:#8b5a20"><b>اتشال ${st.smallDropped}</b> ${st.smallDropped === 1 ? "عنصر صغير" : "عناصر صغيرة"} من التصميم (نقط أو حروف أصغر من الحد الأدنى). لو دي جزء من التصميم، ارجّع القص السابق أو ارسمها بالفرشاة.</span>`
+      : "")
+    + (st.holes
+      ? `<br><span style="color:var(--ink2)">الفراغات المحصورة اللي اتشالت: <b>${st.holes}</b> (فتحات الحروف والبادجات). لو محتاج تسيبها، اختار «تتسيب» من «الخلفية اللي جوّه التصميم».</span>`
       : "")
     + (st.removed != null && st.removed > 0.5
       ? `<br><span style="color:#8b2a20"><b>خد بالك:</b> القص شال <b>${(st.removed * 100).toFixed(0)}%</b> من مساحة الصورة. لو ده أكتر من المتوقع، ارجّع القص اللي قبله من الزرار تحت.</span>`
@@ -1676,7 +1683,9 @@ async function updateDesign() {
   wCm = +wCm.toFixed(1); hCm = +hCm.toFixed(1);
   const dpi = 300;
   const [pxW, pxH] = neededPx(wCm, hCm, dpi);
-  S.design = { wCm, hCm, pxW, pxH, area, asked, press, clamped };
+  const srcNow = sourceInfo();
+  S.design = { wCm, hCm, pxW, pxH, area, asked, press, clamped,
+    nativeDpi: srcNow && !srcNow.vector ? Math.round(Math.min(srcNow.w / (wCm / 2.54), srcNow.h / (hCm / 2.54))) : null };
   $("areaLine").innerHTML = `مساحة الطباعة لمقاس <b>${sizeLabel(S.size)}</b> — <b>${PLACE_LABEL[S.place]}</b>: <b>${area.w} × ${area.h} سم</b>`;
   const src = sourceInfo();
   let haveLine = "";
@@ -2488,11 +2497,13 @@ function renderPreflight(placed, usedCm, waste) {
       return;
     }
     const dpi = Math.round((it.pxW || 0) / (it.wCm / 2.54));
-    const k = dpi >= 300 ? "ok" : dpi >= 240 ? "warn" : "bad";
+    const nat = it.nativeDpi || 0;
+    const kFile = dpi >= 300 ? "ok" : dpi >= 240 ? "warn" : "bad";
+    const k = nat && nat < 240 ? "bad" : nat && nat < 300 ? "warn" : kFile;
     if (k === "bad") bad++; else if (k === "warn") warn++;
     rows.push({
       k: over && k === "ok" ? "warn" : k,
-      t: `<b>${i + 1}. صورة</b> — عرض <span class="num">${it.wCm}</span> × طول <span class="num">${it.hCm}</span> سم، <span class="num">${dpi || "?"} DPI</span>${dpi >= 300 ? " ✓" : dpi >= 240 ? " (أقل من ٣٠٠ — مقبول للحدود)" : " (منخفض — هتطلع ناعمة)"}${over ? ` — أكبر من مساحة ${sizeLabel(it.sizeName)} ${PLACE_LABEL[it.place]}` : ""}`,
+      t: `<b>${i + 1}. صورة</b> — عرض <span class="num">${it.wCm}</span> × طول <span class="num">${it.hCm}</span> سم، <span class="num">${dpi || "?"} DPI ملف</span>${nat ? ` / <span class="num">${nat} DPI تفاصيل</span>` : ""}${dpi >= 300 ? " ✓" : dpi >= 240 ? " (أقل من ٣٠٠ — مقبول للحدود)" : " (منخفض — هتطلع ناعمة)"}${over ? ` — أكبر من مساحة ${sizeLabel(it.sizeName)} ${PLACE_LABEL[it.place]}` : ""}`,
     });
   });
   if (!placed) { rows.push({ k: "bad", t: `في تصميم أكبر من عرض الفيلم (<span class="num">${FILM_W} سم</span>) — صغّره أو شيله` }); bad++; }
