@@ -3812,7 +3812,8 @@ function wire() {
   window.addEventListener("pointerup", () => { painting = false; });
 
   $("btnUpscale").onclick = heavy(doUpscale);
-aiWire();
+/* the AI button stays hidden until the model passes its own checks */
+if (window.AI_DETAIL_READY === true) aiWire();
   $("qTarget").onchange = () => photoPanel();
   const doVectorSoon = (() => { let t = 0; return () => { clearTimeout(t); t = setTimeout(doVector, 220); }; })();
   $("btnPalUndo").onclick = undoPalette;
