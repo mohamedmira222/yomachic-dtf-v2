@@ -719,6 +719,7 @@ function saveDesignToFilm() {
   const before = S.film.length;
   item.nativeDpi = (S.design && S.design.nativeDpi) || null;
   item.cutOpaque = S.clientPath ? cutOpaqueShare(item) : null;
+  item.photoShare = S.clientPath ? cutPhotoShare(item.raster, S.clientPhotoPal) : null;
   S.film.push(item);
   renderFilm();
   updateFilmCount();
@@ -889,6 +890,7 @@ async function rectifyClient() {
   /* the outer ring is the fabric margin, so it carries the garment colour that
      the shadow remover compares against */
   S.garment = photoGarment(S.clientSrc, q);
+  S.clientPhotoPal = photoPalette(S.clientSrc, q);
   S.src = out;
   S.srcId = ++srcSeq;
   S.srcBmpSent = false;
@@ -2032,6 +2034,7 @@ async function addToFilm() {
   };
   item.nativeDpi = (S.design && S.design.nativeDpi) || null;
   item.cutOpaque = S.clientPath ? cutOpaqueShare(item) : null;
+  item.photoShare = S.clientPath ? cutPhotoShare(item.raster, S.clientPhotoPal) : null;
   S.film.push(item);
   renderFilm();
   updateFilmCount();
@@ -2545,6 +2548,54 @@ function renderManage() {
 /* the share of the cut that is still opaque. a client photo whose four dots sit
    off the garment comes back as one solid rectangle: nothing was recognised as
    background, so the whole block would print. this is the guard for that. */
+/* the colours of the client photo outside the crop: a cut that is full of them
+   means the fabric/background was never taken out, even when the cut is not
+   fully opaque (a patterned garment is the usual case) */
+const PHOTO_SHARE_MAX = 0.08;
+function photoPalette(img, q) {
+  const W = img.width, H = img.height;
+  const d = ctx2(img).getImageData(0, 0, W, H).data;
+  const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]);
+  const x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+  const y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+  const bins = new Map();
+  const step = Math.max(1, Math.round(Math.min(W, H) / 300));
+  let sampled = 0;
+  for (let y = 0; y < H; y += step) {
+    for (let x = 0; x < W; x += step) {
+      if (x >= x0 && x <= x1 && y >= y0 && y <= y1) continue;
+      const p = (y * W + x) * 4;
+      const key = ((d[p] >> 4) << 8) | ((d[p + 1] >> 4) << 4) | (d[p + 2] >> 4);
+      const b = bins.get(key) || [0, 0, 0, 0];
+      b[0] += d[p]; b[1] += d[p + 1]; b[2] += d[p + 2]; b[3]++;
+      bins.set(key, b);
+      sampled++;
+    }
+  }
+  const out = [];
+  for (const b of bins.values()) {
+    if (b[3] / Math.max(1, sampled) >= 0.005) out.push([Math.round(b[0] / b[3]), Math.round(b[1] / b[3]), Math.round(b[2] / b[3]), b[3]]);
+  }
+  out.sort((a, b) => b[3] - a[3]);
+  return out.slice(0, 12).map((c) => [c[0], c[1], c[2]]);
+}
+function cutPhotoShare(canvas, pal) {
+  if (!canvas || !pal || !pal.length) return null;
+  const w = canvas.width, h = canvas.height;
+  if (!w || !h) return null;
+  const d = dataOf(canvas);
+  let hit = 0;
+  for (let i = 0; i < w * h; i++) {
+    const p = i * 4;
+    if (d[p + 3] < 40) continue;
+    for (let k = 0; k < pal.length; k++) {
+      const c = pal[k];
+      if (Math.abs(d[p] - c[0]) + Math.abs(d[p + 1] - c[1]) + Math.abs(d[p + 2] - c[2]) <= 45) { hit++; break; }
+    }
+  }
+  return hit / (w * h);
+}
+
 function cutOpaqueShare(it) {
   if (!it || it.kind === "vector" || !it.raster) return null;
   const w = it.raster.width, h = it.raster.height;
@@ -2577,8 +2628,12 @@ function renderPreflight(placed, usedCm, waste) {
       k: over && k === "ok" ? "warn" : k,
       t: `<b>${i + 1}. صورة</b> — عرض <span class="num">${it.wCm}</span> × طول <span class="num">${it.hCm}</span> سم، <span class="num">${dpi || "?"}</span> DPI ملف${nat ? ` / <span class="num">${nat}</span> DPI تفاصيل` : ""}${nat && nat < 240 ? " (الأصل أقل من ٢٤٠ — الرفع بيحسّن الحواف بس مش بيخلق تفاصيل)" : k === "ok" ? " ✓" : k === "warn" ? " (أقل من ٣٠٠ — مقبول للحدود)" : " (منخفض — هتطلع ناعمة)"}${over ? ` — أكبر من مساحة ${sizeLabel(it.sizeName)} ${PLACE_LABEL[it.place]}` : ""}`,
     });
-    if (it.cutOpaque != null && it.cutOpaque >= 0.95) {
-      rows.push({ k: "bad", t: `<b>${i + 1}. صورة</b> — <b>القص مش لاقي حواف التصميم</b>: <span class="num">${Math.round(it.cutOpaque * 100)}%</span> من القص معتم. النقط الأربع غالباً برّه القماش — ظبط النقط أو ارفع صورة أوضح. السطر ده مانع للطباعة.` });
+    const badCut = (it.cutOpaque != null && it.cutOpaque >= 0.95) || (it.photoShare != null && it.photoShare >= PHOTO_SHARE_MAX);
+    if (badCut) {
+      const bits = [];
+      if (it.cutOpaque != null) bits.push(`<span class="num">${Math.round(it.cutOpaque * 100)}%</span> من القص معتم`);
+      if (it.photoShare != null) bits.push(`<span class="num">${Math.round(it.photoShare * 100)}%</span> منه ألوان من صورة العميل نفسها (قماش أو خلفية)`);
+      rows.push({ k: "bad", t: `<b>${i + 1}. صورة</b> — <b>القص مش لاقي حواف التصميم</b>: ${bits.join(" و")}. النقط الأربع غالباً برّه القماش أو الخلفية مش متشالة — ظبط النقط أو ارفع صورة أوضح. السطر ده مانع للطباعة.` });
       bad++;
     }
   });
