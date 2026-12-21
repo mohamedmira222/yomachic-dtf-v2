@@ -1620,6 +1620,39 @@ async function aiUpscale(prog) {
   const ort = await aiOrtLib();
   const sess = await aiSession(prog);
   const src = S.cut, W = src.width, H = src.height, sd = dataOf(src);
+  /* the cut keeps the old background colour under its transparent pixels. fed
+     straight in, the model turns that into a white fringe on every edge, so the
+     transparent side is first filled with the design's own colour. */
+  const fill = new Uint8ClampedArray(sd);
+  const know = new Uint8Array(W * H);
+  let known = 0;
+  for (let i = 0; i < W * H; i++) { if (sd[i * 4 + 3] > 128) { know[i] = 1; known++; } }
+  if (known && known < W * H) {
+    for (let pass = 0; pass < 8; pass++) {
+      const add = [];
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const i = y * W + x;
+          if (know[i]) continue;
+          let r = 0, g = 0, b = 0, k = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            const yy = y + dy;
+            if (yy < 0 || yy >= H) continue;
+            for (let dx = -1; dx <= 1; dx++) {
+              const xx = x + dx;
+              if (xx < 0 || xx >= W) continue;
+              const j = yy * W + xx;
+              if (!know[j]) continue;
+              r += fill[j * 4]; g += fill[j * 4 + 1]; b += fill[j * 4 + 2]; k++;
+            }
+          }
+          if (k) add.push([i, r / k, g / k, b / k]);
+        }
+      }
+      if (!add.length) break;
+      for (const [i, r, g, b] of add) { fill[i * 4] = r; fill[i * 4 + 1] = g; fill[i * 4 + 2] = b; know[i] = 1; }
+    }
+  }
   const OW = W * 2, OH = H * 2;
   const acc = new Float32Array(OW * OH * 3), wsum = new Float32Array(OW * OH);
   const step = AI_TILE - AI_OVL;
@@ -1637,9 +1670,9 @@ async function aiUpscale(prog) {
         for (let i = 0; i < pw; i++) {
           const sx = Math.min(W - 1, x + i), sy = Math.min(H - 1, y + j);
           const si = (sy * W + sx) * 4, di = (j * pw + i) * 4;
-          tile[di] = sd[si];
-          tile[di + 1] = sd[si + 1];
-          tile[di + 2] = sd[si + 2];
+          tile[di] = fill[si];
+          tile[di + 1] = fill[si + 1];
+          tile[di + 2] = fill[si + 2];
           tile[di + 3] = 255;
         }
       }
