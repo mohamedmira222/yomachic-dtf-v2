@@ -1769,6 +1769,7 @@ function medianMask(m, w, h, passes) {
    a small area and a long bounding box, and it is real artwork */
 function dropIslands(m, w, h, minPx, keepThin) {
   const seen = new Uint8Array(w * h), stack = new Int32Array(w * h);
+  let dropped = 0, droppedPx = 0;
   for (let i = 0; i < w * h; i++) {
     if (!m[i] || seen[i]) continue;
     let sp = 0; stack[sp++] = i; seen[i] = 1;
@@ -1788,9 +1789,9 @@ function dropIslands(m, w, h, minPx, keepThin) {
     }
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1, long = Math.max(bw, bh), short = Math.min(bw, bh);
     const thin = keepThin && long >= 7 && long >= 2 * short;
-    if (comp.length < minPx && !thin) for (const p of comp) m[p] = 0;
+    if (comp.length < minPx && !thin) { for (const p of comp) m[p] = 0; dropped++; droppedPx += comp.length; }
   }
-  return m;
+  return { dropped, droppedPx };
 }
 
 /* ---------- k-means palette in Lab ---------- */
@@ -2136,16 +2137,36 @@ function cutMask(work, opts) {
   }
   const bgLum = bgs[0] ? lumOf(bgs[0].rgb[0], bgs[0].rgb[1], bgs[0].rgb[2]) : 255;
   const inner = opts.innerBg || "auto";
-  // "auto" takes only the background that touches the picture border: a black
-  // patch enclosed by the artwork (black text on a black shirt) stays. "punch"
-  // still removes every background-coloured patch, but only when it is chosen.
-  const removed = inner === "punch" ? bgMask : connected;
+  let removed;
+  let holesN = 0;
+  if (inner === "punch") removed = bgMask;
+  else if (inner === "keep") removed = connected;
+  else {
+    removed = new Uint8Array(n);
+    removed.set(connected);
+    const seen2 = new Uint8Array(n), st2 = new Int32Array(n);
+    const minHole = Math.max(24, Math.round(n * 0.00008));
+    for (let i = 0; i < n; i++) {
+      if (!bgMask[i] || connected[i] || seen2[i]) continue;
+      let sp2 = 0; st2[sp2++] = i; seen2[i] = 1;
+      const comp = [i];
+      while (sp2) {
+        const p = st2[--sp2], px = p % w, py = (p - px) / w;
+        if (px > 0) { const q = p - 1; if (bgMask[q] && !connected[q] && !seen2[q]) { seen2[q] = 1; st2[sp2++] = q; comp.push(q); } }
+        if (px < w - 1) { const q = p + 1; if (bgMask[q] && !connected[q] && !seen2[q]) { seen2[q] = 1; st2[sp2++] = q; comp.push(q); } }
+        if (py > 0) { const q = p - w; if (bgMask[q] && !connected[q] && !seen2[q]) { seen2[q] = 1; st2[sp2++] = q; comp.push(q); } }
+        if (py < h - 1) { const q = p + w; if (bgMask[q] && !connected[q] && !seen2[q]) { seen2[q] = 1; st2[sp2++] = q; comp.push(q); } }
+      }
+      if (comp.length >= minHole) { for (const p of comp) removed[p] = 1; holesN++; }
+    }
+  }
   let goneN = 0;
   for (let i = 0; i < n; i++) if (removed[i]) goneN++;
   const mask = new Uint8Array(n);
   for (let i = 0; i < n; i++) mask[i] = removed[i] ? 0 : 1;
-  dropIslands(mask, w, h, Math.max(12, Math.round(n * 0.0004)), true);
-  return { mask, w, h, bg: bgs, bgLum, removedShare: goneN / n, bgShare, bgAmbiguous };
+  const small = dropIslands(mask, w, h, Math.max(6, Math.round(n * 0.00002)), true);
+  return { mask, w, h, bg: bgs, bgLum, removedShare: goneN / n, bgShare, bgAmbiguous,
+    smallDropped: small.dropped, smallPx: small.droppedPx, holesRemoved: holesN };
 }
 
 /* cut canvas at full resolution: source pixels with the mask as alpha */
@@ -2445,6 +2466,8 @@ const handlers = {
       ink: countAlpha(out) / Math.max(1, out.width * out.height),
       gone: borderRemovedShare(out),
       residue: bgResidueShare(out, bg),
+      smallDropped: mk.smallDropped || 0,
+      holes: mk.holesRemoved || 0,
     };
     const bmp = await bmpOf(out);
     prog(100, "خلص");
