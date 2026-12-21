@@ -1709,7 +1709,9 @@ async function aiUpscale(prog) {
     d[i * 4] = Math.max(0, Math.min(255, Math.round((acc[i * 3] / w) * 255)));
     d[i * 4 + 1] = Math.max(0, Math.min(255, Math.round((acc[i * 3 + 1] / w) * 255)));
     d[i * 4 + 2] = Math.max(0, Math.min(255, Math.round((acc[i * 3 + 2] / w) * 255)));
-    d[i * 4 + 3] = sd[i * 4 + 3];
+    const ax = Math.min(W - 1, Math.floor((i % OW) / 2));
+    const ay = Math.min(H - 1, Math.floor(Math.floor(i / OW) / 2));
+    d[i * 4 + 3] = sd[(ay * W + ax) * 4 + 3];
   }
   og.putImageData(id, 0, 0);
   return out;
