@@ -2505,7 +2505,7 @@ function renderPreflight(placed, usedCm, waste) {
     if (k === "bad") bad++; else if (k === "warn") warn++;
     rows.push({
       k: over && k === "ok" ? "warn" : k,
-      t: `<b>${i + 1}. صورة</b> — عرض <span class="num">${it.wCm}</span> × طول <span class="num">${it.hCm}</span> سم، <span class="num">${dpi || "?"} DPI ملف</span>${nat ? ` / <span class="num">${nat} DPI تفاصيل</span>` : ""}${dpi >= 300 ? " ✓" : dpi >= 240 ? " (أقل من ٣٠٠ — مقبول للحدود)" : " (منخفض — هتطلع ناعمة)"}${over ? ` — أكبر من مساحة ${sizeLabel(it.sizeName)} ${PLACE_LABEL[it.place]}` : ""}`,
+      t: `<b>${i + 1}. صورة</b> — عرض <span class="num">${it.wCm}</span> × طول <span class="num">${it.hCm}</span> سم، <span class="num">${dpi || "?"} DPI ملف</span>${nat ? ` / <span class="num">${nat} DPI تفاصيل</span>` : ""}${nat && nat < 240 ? " (الأصل أقل من ٢٤٠ — الرفع بيحسّن الحواف بس مش بيخلق تفاصيل)" : k === "ok" ? " ✓" : k === "warn" ? " (أقل من ٣٠٠ — مقبول للحدود)" : " (منخفض — هتطلع ناعمة)"}${over ? ` — أكبر من مساحة ${sizeLabel(it.sizeName)} ${PLACE_LABEL[it.place]}` : ""}`,
     });
   });
   if (!placed) { rows.push({ k: "bad", t: `في تصميم أكبر من عرض الفيلم (<span class="num">${FILM_W} سم</span>) — صغّره أو شيله` }); bad++; }
