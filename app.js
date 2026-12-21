@@ -1551,7 +1551,9 @@ async function doUpscale() {
    3. it keeps going until the artwork reaches 300 DPI at the chosen print size,
       not a fixed number of steps.
    nothing is sharpened afterwards. */
-const AI_MODEL = "swin2sr-lightweight-x2.onnx";
+/* the ?v= keeps GitHub Pages from serving the stale object it cached before
+   the file was restored (it handed out a 2 byte model for a while) */
+const AI_MODEL = "swin2sr-lightweight-x2.onnx?v=1";
 const AI_TILE = 512, AI_OVL = 32, AI_PAD = 8, AI_CACHE = "dtf-ai-model-v2";
 let aiOrt = null, aiSess = null, aiBusy = false;
 
