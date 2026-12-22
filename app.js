@@ -3506,29 +3506,14 @@ async function saveNow() {
   const note = $("filmSave");
   if (note) note.classList.add("saving");
   try {
-    const film = [];
-    for (const it of S.film) {
-      film.push({
-        id: it.id, kind: it.kind, svg: it.svg || null,
-        wCm: it.wCm, hCm: it.hCm, sizeName: it.sizeName, place: it.place,
-        copies: it.copies, pxW: it.pxW, pxH: it.pxH, realCm: it.realCm,
-        sizing: it.sizing, cutNote: it.cutNote || "", thumb: it.thumb,
-        raster: it.kind === "vector" ? null : await canvasBlob(it.raster),
-      });
+    const payload = await savePayload();
+    const wrote = await dbPut("autosave", payload);
+    if (note) {
+      note.classList.remove("saving");
+      note.textContent = wrote === null
+        ? "الحفظ التلقائي فشل (مساحة المتصفح) — نزّل ملف المشروع"
+        : "الشغل محفوظ تلقائيًا على الجهاز";
     }
-    let design = null;
-    if (S.cut) {
-      design = {
-        mode: S.mode, size: S.size, place: S.place, tol: S.tol, feather: S.feather, innerBg: S.innerBg,
-        svg: S.svg || null, pal: S.pal || null,
-        wCm: S.design ? S.design.wCm : null, hCm: S.design ? S.design.hCm : null,
-        cut: await canvasBlob(S.cut),
-        up: S.photoUp ? await canvasBlob(S.photoUp) : null,
-        upInfo: S.photoUpInfo || null,
-      };
-    }
-    await dbPut("autosave", { v: 2, savedAt: Date.now(), film, design });
-    if (note) { note.classList.remove("saving"); note.textContent = "الشغل محفوظ تلقائيًا على الجهاز"; }
   } catch (e) {
     if (note) { note.classList.remove("saving"); note.textContent = "الحفظ التلقائي مش شغال في المتصفح ده"; }
   }
@@ -3604,6 +3589,130 @@ async function restoreWork(data) {
   } catch (e) {
     toast("مش عارف أرجّع الشغل المحفوظ — ابدأ من جديد");
   }
+}
+
+/* ================= project file: save / open ================= */
+/* the autosave lives in this browser's IndexedDB, so a cleared site, a private
+   window or another device leaves nothing behind. this writes the same work to
+   one file the user keeps, and reads it back. */
+function blobToDataUrl(b) {
+  return new Promise((res) => {
+    try {
+      const r = new FileReader();
+      r.onload = () => res(r.result);
+      r.onerror = () => res(null);
+      r.readAsDataURL(b);
+    } catch (e) { res(null); }
+  });
+}
+function dataUrlToBlob(u) {
+  return fetch(u).then((r) => r.blob());
+}
+
+async function savePayload() {
+  const film = [];
+  for (const it of S.film) {
+    film.push({
+      id: it.id, kind: it.kind, svg: it.svg || null,
+      wCm: it.wCm, hCm: it.hCm, sizeName: it.sizeName, place: it.place,
+      copies: it.copies, pxW: it.pxW, pxH: it.pxH, realCm: it.realCm,
+      sizing: it.sizing, cutNote: it.cutNote || "", thumb: it.thumb,
+      raster: it.kind === "vector" ? null : await canvasBlob(it.raster),
+    });
+  }
+  let design = null;
+  if (S.cut) {
+    design = {
+      mode: S.mode, size: S.size, place: S.place, tol: S.tol, feather: S.feather, innerBg: S.innerBg,
+      svg: S.svg || null, pal: S.pal || null,
+      wCm: S.design ? S.design.wCm : null, hCm: S.design ? S.design.hCm : null,
+      cut: await canvasBlob(S.cut),
+      up: S.photoUp ? await canvasBlob(S.photoUp) : null,
+      upInfo: S.photoUpInfo || null,
+    };
+  }
+  return { v: 2, savedAt: Date.now(), film, design };
+}
+
+async function exportProject() {
+  const btn = $("btnProjSave");
+  const idle = btn ? btn.textContent : "";
+  if (btn) btn.textContent = "بيجهّز الملف…";
+  try {
+    const data = await savePayload();
+    const out = { v: 2, savedAt: data.savedAt, app: "yomachic-dtf-v2", film: [], design: null };
+    for (const f of data.film) {
+      const o = Object.assign({}, f);
+      o.raster = f.raster ? await blobToDataUrl(f.raster) : null;
+      out.film.push(o);
+    }
+    if (data.design) {
+      const d = Object.assign({}, data.design);
+      d.cut = d.cut ? await blobToDataUrl(d.cut) : null;
+      d.up = d.up ? await blobToDataUrl(d.up) : null;
+      out.design = d;
+    }
+    const blob = new Blob([JSON.stringify(out)], { type: "application/json" });
+    const d = new Date();
+    const name = "مشروع-" + d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") + ".dtfproj";
+    savePng(blob, name, 0);
+    toast("الملف نزل — احتفظ بيه، تقدر تفتحه في أي متصفح", 4000);
+  } catch (e) {
+    toast("مش عارف أعمل الملف: " + (e && e.message ? e.message : e), 5000);
+  }
+  if (btn) btn.textContent = idle || "حفظ المشروع";
+}
+
+async function importProject(file) {
+  if (!file) return;
+  try {
+    const txt = await file.text();
+    const data = JSON.parse(txt);
+    if (!data || !("film" in data)) throw new Error("الملف مش مشروع أداة");
+    const film = [];
+    for (const r of (data.film || [])) {
+      const o = Object.assign({}, r);
+      o.raster = r.raster ? await dataUrlToBlob(r.raster) : null;
+      film.push(o);
+    }
+    let design = null;
+    if (data.design) {
+      design = Object.assign({}, data.design);
+      design.cut = design.cut ? await dataUrlToBlob(design.cut) : null;
+      design.up = design.up ? await dataUrlToBlob(design.up) : null;
+    }
+    await restoreWork({ film, design });
+    saveSoon();
+    toast("فتحنا المشروع — راجع التصميم قبل ما تكمل", 4200);
+  } catch (e) {
+    toast("الملف مش مقروء: " + (e && e.message ? e.message : e), 5000);
+  }
+}
+
+function projWire() {
+  const host = $("btnManage");
+  if (!host || $("btnProjSave")) return;
+  const wrap = document.createElement("span");
+  wrap.style.cssText = "display:inline-flex;gap:6px;margin-inline-start:8px";
+  const b1 = document.createElement("button");
+  b1.id = "btnProjSave";
+  b1.className = "ghost small";
+  b1.textContent = "حفظ المشروع";
+  b1.onclick = exportProject;
+  const b2 = document.createElement("button");
+  b2.id = "btnProjOpen";
+  b2.className = "ghost small";
+  b2.textContent = "افتح مشروع";
+  const inp = document.createElement("input");
+  inp.type = "file";
+  inp.accept = ".dtfproj,application/json";
+  inp.style.display = "none";
+  inp.onchange = () => { const f = inp.files && inp.files[0]; inp.value = ""; importProject(f); };
+  b2.onclick = () => inp.click();
+  wrap.appendChild(b1);
+  wrap.appendChild(b2);
+  wrap.appendChild(inp);
+  host.insertAdjacentElement("afterend", wrap);
 }
 
 /* ================= wiring ================= */
@@ -3814,6 +3923,7 @@ function wire() {
   window.addEventListener("pointerup", () => { painting = false; });
 
   $("btnUpscale").onclick = heavy(doUpscale);
+projWire();
 /* the AI button stays hidden until the model passes its own checks */
 if (window.AI_DETAIL_READY === true) aiWire();
   $("qTarget").onchange = () => photoPanel();
