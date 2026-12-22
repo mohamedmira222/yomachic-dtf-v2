@@ -3392,6 +3392,89 @@ function buildPdf(jpegBytes, imgW, imgH, wPt, hPt) {
   return total;
 }
 
+/* ---- write a PDF that is exactly the film, transparent, 300 DPI ----
+   the old writer turned the sheet into JPEG, and JPEG has no alpha channel,
+   so every page arrived with a white background. this writer puts each design
+   in the page as its own image with an SMask (real transparency), keeps the
+   page the true size of the film, and draws the cut marks as vector lines. */
+async function deflateBytes(u8) {
+  if (typeof CompressionStream === "undefined") return null;
+  try {
+    const cs = new CompressionStream("deflate");
+    const w = cs.writable.getWriter();
+    w.write(u8);
+    w.close();
+    const buf = await new Response(cs.readable).arrayBuffer();
+    return new Uint8Array(buf);
+  } catch (e) { return null; }
+}
+
+function pdfImageParts(canvas) {
+  const d = ctx2(canvas).getImageData(0, 0, canvas.width, canvas.height).data;
+  const n = canvas.width * canvas.height;
+  const rgb = new Uint8Array(n * 3), a = new Uint8Array(n);
+  for (let i = 0, j = 0, k = 0; i < n; i++, j += 4, k += 3) {
+    rgb[k] = d[j]; rgb[k + 1] = d[j + 1]; rgb[k + 2] = d[j + 2]; a[i] = d[j + 3];
+  }
+  return { rgb, a };
+}
+
+function buildPdfFilm(items, wPt, hPt, marks) {
+  const enc = new TextEncoder();
+  const chunks = [], offsets = [];
+  let len = 0;
+  const push = (u8) => { chunks.push(u8); len += u8.length; };
+  const pushStr = (s) => push(enc.encode(s));
+  const obj = (n, body) => { offsets[n] = len; pushStr(n + " 0 obj\n" + body + "\nendobj\n"); };
+  const L = ["q"];
+  items.forEach((it, i) => {
+    L.push(it.w.toFixed(3) + " 0 0 " + it.h.toFixed(3) + " " + it.x.toFixed(3) + " " + it.y.toFixed(3) + " cm");
+    L.push("/Im" + i + " Do");
+  });
+  L.push("Q");
+  if (marks.length) {
+    L.push("q 0.35 w 0.47 0.47 0.47 RG");
+    const off = 0.2 * CM2PT;
+    for (const m of marks) {
+      const arm = Math.min(m.w, m.h) * 0.12;
+      const x0 = m.x - off, y0 = m.y - off, x1 = m.x + m.w + off, y1 = m.y + m.h + off;
+      const seg = (cx, cy, dx, dy) => {
+        L.push((cx + dx * arm).toFixed(3) + " " + cy.toFixed(3) + " m " + cx.toFixed(3) + " " + cy.toFixed(3) + " l " + cx.toFixed(3) + " " + (cy + dy * arm).toFixed(3) + " l S");
+      };
+      seg(x0, y0, 1, 1); seg(x1, y0, -1, 1); seg(x0, y1, 1, -1); seg(x1, y1, -1, -1);
+    }
+    L.push("Q");
+  }
+  const content = L.join("\n") + "\n";
+  pushStr("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+  const n = items.length, contentObj = 4 + 2 * n;
+  const xobj = items.map((it, i) => "/Im" + i + " " + (4 + 2 * i) + " 0 R").join(" ");
+  obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+  obj(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + wPt.toFixed(3) + " " + hPt.toFixed(3) + "] /Resources << /XObject << " + xobj + " >> >> /Contents " + contentObj + " 0 R >>");
+  items.forEach((it, i) => {
+    const imgN = 4 + 2 * i, smN = 5 + 2 * i;
+    offsets[imgN] = len;
+    pushStr(imgN + " 0 obj\n<< /Type /XObject /Subtype /Image /Width " + it.pw + " /Height " + it.ph + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /SMask " + smN + " 0 R /Length " + it.rgb.length + " >>\nstream\n");
+    push(it.rgb);
+    pushStr("\nendstream\nendobj\n");
+    offsets[smN] = len;
+    pushStr(smN + " 0 obj\n<< /Type /XObject /Subtype /Image /Width " + it.pw + " /Height " + it.ph + " /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length " + it.a.length + " >>\nstream\n");
+    push(it.a);
+    pushStr("\nendstream\nendobj\n");
+  });
+  obj(contentObj, "<< /Length " + content.length + " >>\nstream\n" + content + "endstream");
+  const xref = len;
+  let table = "xref\n0 " + (contentObj + 1) + "\n0000000000 65535 f \n";
+  for (let i = 1; i <= contentObj; i++) table += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
+  pushStr(table);
+  pushStr("trailer\n<< /Size " + (contentObj + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+  const total = new Uint8Array(len);
+  let at = 0;
+  for (const c of chunks) { total.set(c, at); at += c.length; }
+  return total;
+}
+
 async function exportPdf() {
   if (!S.film.length) { toast("الفيلم فاضي"); return; }
   $("gap").value = String(mngGap());
@@ -3402,18 +3485,44 @@ async function exportPdf() {
     $("btnNest").textContent = "رتّب من جديد";
   }
   if (!S.sheet) return;
-  const { placed, usedCm, dpi } = S.sheet;
+  const { placed, usedCm } = S.sheet;
+  const cutLines = !!($("cutLines") && $("cutLines").checked);
   busyShow("بنجهّز الـPDF ٣٠٠ DPI…");
-  const sheet = await drawSheet(placed, usedCm, 300, "#ffffff", false);
-  setBusy(50, "بنضغط الصورة");
-  const blob = await new Promise(res => sheet.toBlob(res, "image/jpeg", 0.95));
-  const jpeg = new Uint8Array(await blob.arrayBuffer());
-  setBusy(80, "بنكتب ملف الـPDF");
   const wPt = FILM_W * CM2PT, hPt = usedCm * CM2PT;
-  const pdf = buildPdf(jpeg, sheet.width, sheet.height, wPt, hPt);
+  const cm = 300 / 2.54;
+  const items = [];
+  let n = 0;
+  for (const p of placed) {
+    n++;
+    setBusy(10 + 70 * n / Math.max(1, placed.length), "بنضغط التصميم " + n);
+    const w = p.wCm * cm, h = p.hCm * cm;
+    let art = p.rot === 90 ? await renderItemAt(p, Math.round(h), Math.round(w)) : await renderItemAt(p, Math.round(w), Math.round(h));
+    if (p.rot === 90) {
+      const rc = cv(Math.max(1, Math.round(w)), Math.max(1, Math.round(h))), rg = ctx2(rc);
+      rg.save();
+      rg.translate(rc.width / 2, rc.height / 2);
+      rg.rotate(Math.PI / 2);
+      rg.drawImage(art, -Math.round(h) / 2, -Math.round(w) / 2, Math.round(h), Math.round(w));
+      rg.restore();
+      art = rc;
+    }
+    const parts = pdfImageParts(art);
+    const zr = await deflateBytes(parts.rgb), za = await deflateBytes(parts.a);
+    if (!zr || !za) { busyHide(); toast("المتصفح مش بيدعم ضغط الـPDF — استخدم PNG الشفاف", 6000); return; }
+    items.push({
+      x: (p.x + MARGIN) * CM2PT,
+      y: hPt - (p.y + MARGIN + p.hCm) * CM2PT,
+      w: p.wCm * CM2PT, h: p.hCm * CM2PT,
+      pw: art.width, ph: art.height, rgb: zr, a: za,
+    });
+    art = null;
+  }
+  const marks = cutLines ? items.map((it) => ({ x: it.x, y: it.y, w: it.w, h: it.h })) : [];
+  setBusy(90, "بنكتب ملف الـPDF");
+  const pdf = buildPdfFilm(items, wPt, hPt, marks);
   saveBlob(new Blob([pdf], { type: "application/pdf" }), `film-58x${usedCm.toFixed(0)}cm-300dpi.pdf`);
   busyHide();
-  toast(`الـPDF نزل: ${(wPt / 72 * 25.4).toFixed(0)} × ${(hPt / 72 * 25.4).toFixed(0)} مم — صورة ${sheet.width} × ${sheet.height} بكسل`, 5000);
+  toast(`الـPDF نزل شفاف: ${(wPt / 72 * 25.4).toFixed(0)} × ${(hPt / 72 * 25.4).toFixed(0)} مم، ${items.length} تصميم، بدون أي خلفية`, 5000);
 }
 
 /* ================= demo ================= */
