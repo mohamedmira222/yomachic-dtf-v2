@@ -3503,7 +3503,7 @@ function blobCanvas(b) {
    room the whole film stopped saving. each film design now has its own record,
    a small record holds the order, and a third holds the design being worked on,
    so space is freed one design at a time. */
-const DB_BUDGET = Math.max(1, window.__DTF_BUDGET || 60 * 1024 * 1024);
+function dbBudget() { return Math.max(1, window.__DTF_BUDGET || 60 * 1024 * 1024); }
 
 function dbDesignKey(id) { return "design:" + id; }
 function designLabel(it) {
@@ -3563,41 +3563,60 @@ async function savePayload() {
   return { filmRec, items, order, designs, open };
 }
 
-/* write everything, freeing the oldest designs first when the budget is tight */
-async function writeWithEviction(payload) {
-  const evicted = [];
-  const openBytes = payload.open ? (payload.open.cut ? payload.open.cut.size : 0) + (payload.open.up ? payload.open.up.size : 0) : 0;
-  let items = payload.items.slice();
-  let designs = payload.designs.slice();
-  const storedSize = new Map();
-  for (const it of (payload.filmRec.items || [])) storedSize.set(it.id, it.bytes || 0);
-
-  const total = () => designs.reduce((s, d) => s + d.blob.size, 0) + openBytes;
-
-  while (total() > DB_BUDGET) {
-    /* oldest first, never the design that is open right now */
-    const cand = items
-      .filter((it) => !payload.designs.some((d) => d.id === it.id))
-      .sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0))[0]
-      || items.slice().sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0))[0];
-    if (!cand) break;
-    const idx = items.findIndex((x) => x.id === cand.id);
-    if (idx < 0) break;
-    items.splice(idx, 1);
-    await dbDel(dbDesignKey(cand.id));
-    evicted.push({ name: designLabel(cand) });
-    if (!items.length) break;
+/* write everything, and stop when there is no room. nothing is ever deleted
+   from here: the user decides. */
+function saveBannerShow(msg) {
+  let b = $("saveBanner");
+  if (!b) {
+    b = document.createElement("div");
+    b.id = "saveBanner";
+    b.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:99998;background:#8b2a20;color:#fff;border-radius:14px;padding:14px 16px;display:flex;gap:10px;align-items:center;justify-content:space-between;box-shadow:0 8px 24px rgba(0,0,0,.35);font:600 14px/1.5 system-ui;direction:rtl";
+    const t = document.createElement("div");
+    t.id = "saveBannerTxt";
+    const bt = document.createElement("button");
+    bt.className = "primary";
+    bt.textContent = "حفظ المشروع";
+    bt.style.cssText = "background:#fff;color:#8b2a20;border:0;border-radius:10px;padding:10px 14px;font:700 14px system-ui;white-space:nowrap";
+    bt.onclick = () => exportProject();
+    b.appendChild(t); b.appendChild(bt);
+    document.body.appendChild(b);
   }
+  const t = $("saveBannerTxt");
+  if (t) t.textContent = msg;
+}
+function saveBannerHide() {
+  const b = $("saveBanner");
+  if (b) b.remove();
+}
 
-  const filmRec = { v: 3, savedAt: Date.now(), order: items.map((i) => i.id), items };
-  const keepIds = new Set(items.map((i) => i.id));
+async function writeRecords(payload) {
+  const openBytes = payload.open ? (payload.open.cut ? payload.open.cut.size : 0) + (payload.open.up ? payload.open.up.size : 0) : 0;
+  let total = openBytes;
+  for (const it of payload.items) total += it.bytes || 0;
+  /* the budget is a warning line, not a licence to delete: over it we stop
+     saving and ask, we never trim the film */
+  if (total > dbBudget()) return { ok: false, why: "budget", total };
+  try {
+    const est = await dbDesignSize();
+    if (est && est.quota && est.used / est.quota > 0.9) return { ok: false, why: "near-full", total };
+  } catch (e) {}
+
+  const filmRec = { v: 3, savedAt: Date.now(), order: payload.items.map((i) => i.id), items: payload.items };
+  const keepIds = new Set(payload.items.map((i) => i.id));
   for (const old of (payload.filmRec.items || [])) {
     if (!keepIds.has(old.id)) await dbDel(dbDesignKey(old.id));
   }
   const wroteFilm = await dbPut("film", filmRec);
-  for (const d of designs) await dbPut(dbDesignKey(d.id), { id: d.id, blob: d.blob, savedAt: d.meta.savedAt });
-  if (payload.open) await dbPut("open", payload.open);
-  return { evicted, ok: wroteFilm !== null };
+  if (wroteFilm === null) return { ok: false, why: "quota", total };
+  for (const d of payload.designs) {
+    const w = await dbPut(dbDesignKey(d.id), { id: d.id, blob: d.blob, savedAt: d.meta.savedAt });
+    if (w === null) return { ok: false, why: "quota", total };
+  }
+  if (payload.open) {
+    const w = await dbPut("open", payload.open);
+    if (w === null) return { ok: false, why: "quota", total };
+  }
+  return { ok: true, total };
 }
 
 function saveSoon() {
@@ -3613,22 +3632,15 @@ async function saveNow() {
   if (note) note.classList.add("saving");
   try {
     const payload = await savePayload();
-    const res = await writeWithEviction(payload);
+    const res = await writeRecords(payload);
     if (note) {
       note.classList.remove("saving");
-      if (!res.ok) {
-        note.textContent = "مفيش مساحة — نزّل ملف المشروع";
-      } else if (res.evicted.length) {
-        note.textContent = "مسحت أقدم تصميم من الفيلم (" + res.evicted[0].name + ") عشان أفضي مساحة — نزّل ملف المشروع لو عايز تحتفظ بيه";
-      } else {
-        note.textContent = "الشغل محفوظ تلقائيًا على الجهاز";
-      }
+      note.textContent = res.ok ? "الشغل محفوظ تلقائيًا على الجهاز" : "الحفظ التلقائي واقف — مفيش مساحة";
+      if (res.ok) saveBannerHide();
     }
     if (!res.ok) {
       saveBlocked = true;
-      toast("مفيش مساحة في المتصفح — وقّفت الحفظ التلقائي. نزّل ملف المشروع عشان متضيّعش الشغل", 9000);
-    } else if (res.evicted.length) {
-      toast("مسحت أقدم تصميم من الفيلم (" + res.evicted[0].name + ") عشان أفضي مساحة — نزّل ملف المشروع لو عايز تحتفظ بيه", 7000);
+      saveBannerShow("مفيش مساحة للحفظ التلقائي. نزّل ملف المشروع عشان متضيّعش الشغل — الحفظ واقف لحد ما تفضي مساحة وتعمل تحديث للصفحة.");
     }
   } catch (e) {
     if (note) { note.classList.remove("saving"); note.textContent = "الحفظ التلقائي مش شغال في المتصفح ده"; }
