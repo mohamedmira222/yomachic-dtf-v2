@@ -2491,10 +2491,14 @@ async function doNest() {
   const split = sheetSections(res.placed, usedCm, dpi);
   const pxW = split.pxW, pxH = split.totalPx, sections = split.sections;
   S.sheet = { usedCm, dpi, sections, cuts: split.cuts, pxW, pxH, placed: res.placed, waste };
-  const preview = await drawSheet(res.placed, usedCm, Math.min(dpi, 60), PREVIEW_BG, true);
+  const prevDpi = Math.max(18, Math.min(60, Math.floor(1400 / (usedCm / 2.54))));
+  const preview = await drawSheet(res.placed, usedCm, prevDpi, PREVIEW_BG, true);
   const wrap = document.createElement("div");
   wrap.className = "sheet-wrap";
-  wrap.innerHTML = `<img src="${preview.toDataURL("image/jpeg", 0.85)}" alt="الفيلم">`;
+  const pBlob = await new Promise((res2) => preview.toBlob(res2, "image/jpeg", 0.82));
+  if (sheetPrevUrl) { try { URL.revokeObjectURL(sheetPrevUrl); } catch (e) {} }
+  sheetPrevUrl = pBlob ? URL.createObjectURL(pBlob) : preview.toDataURL("image/jpeg", 0.8);
+  wrap.innerHTML = `<img src="${sheetPrevUrl}" alt="الفيلم">`;
   $("nestOut").innerHTML = `
     <div class="stats">
       <div class="stat"><b>${usedCm.toFixed(1)} سم</b><span>طول الفيلم</span></div>
@@ -2698,7 +2702,9 @@ function openManage() {
 }
 
 function filmThumbFor(canvas) {
-  const W = 96, H = Math.max(20, Math.round(W * canvas.height / canvas.width));
+  /* a list thumbnail: 72 px is plenty, and every pixel here is a data URL that
+     lives in the page for every design in the film */
+  const W = 72, H = Math.max(16, Math.round(W * canvas.height / canvas.width));
   const t = cv(W, H), g = ctx2(t);
   g.imageSmoothingQuality = "high";
   g.drawImage(canvas, 0, 0, W, H);
@@ -3651,6 +3657,7 @@ function demoCanvas() {
    change, and offered back on the next visit. Nothing leaves the device. */
 const DB_NAME = "yomachic_dtf_v2", DB_STORE = "work";
 let dbPromise = null, saveTimer = 0, savingNow = false, saveAgain = false, saveArmed = false, saveBlocked = false;
+let sheetPrevUrl = 0;
 
 function dbOpen() {
   if (dbPromise) return dbPromise;
@@ -4414,7 +4421,7 @@ else wire();
    plain reload can still land on an older app.js. the page now says which build
    it is running, and offers the newer one instead of loading it behind the
    user's back (a reload in the middle of a design would lose work). */
-const DTF_BUILD = "20261222g";
+const DTF_BUILD = "20261222h";
 
 function buildStamp() {
   if (document.getElementById("dtfBuild")) return;
