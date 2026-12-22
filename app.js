@@ -962,6 +962,8 @@ async function saveFixCut() {
   const raster = S.photoUp || S.cut;
   if (!raster) { toast("مفيش قص جاهز"); return; }
   it.raster = raster;
+  it.rasterFull = true;
+  it.persisted = false;
   it.thumb = filmThumbFor(raster);
   it.clientMask = S.manualMask ? S.manualMask.slice() : null;
   it.cutOpaque = cutOpaqueShare(it);
@@ -2434,7 +2436,52 @@ function renderFilm() {
 
 async function renderItemAt(item, wPx, hPx) {
   if (item.kind === "vector" && item.svg) return renderSvg(item.svg, wPx, hPx);
-  return upscaleCanvas(item.raster, wPx, hPx, 0.45);
+  const src = await fullRasterOf(item);
+  return upscaleCanvas(src, wPx, hPx, 0.45);
+}
+
+/* ---- memory: a film design holds only a small preview once the database has
+   the full pixels. twelve full rasters is hundreds of megabytes on a phone, and
+   the film only needs them again at export time. ---- */
+let fullRasterCache = new Map();
+
+async function fullRasterOf(it) {
+  if (!it) return null;
+  if (it.raster && it.rasterFull !== false) return it.raster;
+  const hit = fullRasterCache.get(it.id);
+  if (hit) return hit;
+  try {
+    const rec = await dbGet(dbDesignKey(it.id));
+    if (rec && rec.blob) {
+      const c = await blobCanvas(rec.blob);
+      if (fullRasterCache.size > 1) fullRasterCache.clear();
+      fullRasterCache.set(it.id, c);
+      return c;
+    }
+  } catch (e) {}
+  return it.raster || null;
+}
+
+function smallPreview(c) {
+  const W = Math.max(1, Math.min(420, c.width));
+  const H = Math.max(1, Math.round(W * c.height / c.width));
+  const t2 = cv(W, H), g = ctx2(t2);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(c, 0, 0, W, H);
+  return t2;
+}
+
+async function dropFullRaster(it) {
+  if (!it || it.kind === "vector") return;
+  if (!it.persisted || it.rasterFull === false || !it.raster) return;
+  /* never let the full pixels go before the database has them: a design that
+     was added and never written would come back empty on the next visit */
+  let rec = null;
+  try { rec = await dbGet(dbDesignKey(it.id)); } catch (e) { rec = null; }
+  if (!rec || !rec.blob) return;
+  it.preview = smallPreview(it.raster);
+  it.raster = it.preview;
+  it.rasterFull = false;
 }
 
 /* where the film is split into files: always inside an empty band between
@@ -3736,7 +3783,7 @@ async function savePayload() {
     const old = stored.get(it.id);
     const changed = !old || old.saveStamp !== it.saveStamp;
     let blob = null;
-    if (it.kind !== "vector" && it.raster && changed) blob = await canvasBlob(it.raster);
+    if (it.kind !== "vector" && it.raster && changed && it.rasterFull !== false) blob = await canvasBlob(it.raster);
     const meta = {
       id: it.id, kind: it.kind, svg: it.svg || null,
       wCm: it.wCm, hCm: it.hCm, sizeName: it.sizeName, place: it.place,
@@ -3840,6 +3887,9 @@ async function saveNow() {
       note.classList.remove("saving");
       note.textContent = res.ok ? "الشغل محفوظ تلقائيًا على الجهاز" : "الحفظ التلقائي واقف — مفيش مساحة";
       if (res.ok) saveBannerHide();
+    }
+    if (res.ok) {
+      for (const it of S.film) { it.persisted = true; await dropFullRaster(it); }
     }
     if (!res.ok) {
       saveBlocked = true;
@@ -3978,7 +4028,7 @@ async function savePayloadProjectFile() {
       wCm: it.wCm, hCm: it.hCm, sizeName: it.sizeName, place: it.place,
       copies: it.copies, pxW: it.pxW, pxH: it.pxH, realCm: it.realCm,
       sizing: it.sizing, cutNote: it.cutNote || "", thumb: it.thumb,
-      raster: it.kind === "vector" ? null : await canvasBlob(it.raster),
+      raster: it.kind === "vector" ? null : await canvasBlob(await fullRasterOf(it)),
     });
   }
   let design = null;
@@ -4421,7 +4471,7 @@ else wire();
    plain reload can still land on an older app.js. the page now says which build
    it is running, and offers the newer one instead of loading it behind the
    user's back (a reload in the middle of a design would lose work). */
-const DTF_BUILD = "20261222h";
+const DTF_BUILD = "20261223a";
 
 function buildStamp() {
   if (document.getElementById("dtfBuild")) return;
@@ -4459,3 +4509,4 @@ function wireBuild() {
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wireBuild);
 else wireBuild();
+
