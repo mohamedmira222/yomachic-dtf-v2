@@ -728,6 +728,7 @@ function saveDesignToFilm() {
     item.clientGarment = S.garment ? S.garment.slice() : null;
     item.clientPal = S.clientPhotoPal ? S.clientPhotoPal.map((c) => c.slice()) : null;
   }
+  item.saveStamp = Date.now();
   S.film.push(item);
   renderFilm();
   updateFilmCount();
@@ -966,6 +967,7 @@ async function saveFixCut() {
   it.cutOpaque = cutOpaqueShare(it);
   it.photoShare = cutPhotoShare(it.raster, S.clientPhotoPal || it.clientPal, S.garment || it.clientGarment);
   it.nativeDpi = Math.round(raster.width / (it.wCm / 2.54)) || it.nativeDpi;
+  it.saveStamp = Date.now();
   S.editingItem = null;
   const b = $("btnFixSave");
   if (b) b.classList.add("hidden");
@@ -2373,6 +2375,7 @@ async function addToFilm() {
     item.clientGarment = S.garment ? S.garment.slice() : null;
     item.clientPal = S.clientPhotoPal ? S.clientPhotoPal.map((c) => c.slice()) : null;
   }
+  item.saveStamp = Date.now();
   S.film.push(item);
   renderFilm();
   updateFilmCount();
@@ -3452,7 +3455,7 @@ function demoCanvas() {
 /* designs and the open design are written to IndexedDB a moment after every
    change, and offered back on the next visit. Nothing leaves the device. */
 const DB_NAME = "yomachic_dtf_v2", DB_STORE = "work";
-let dbPromise = null, saveTimer = 0, savingNow = false, saveAgain = false, saveArmed = false;
+let dbPromise = null, saveTimer = 0, savingNow = false, saveAgain = false, saveArmed = false, saveBlocked = false;
 
 function dbOpen() {
   if (dbPromise) return dbPromise;
@@ -3495,24 +3498,137 @@ function blobCanvas(b) {
   });
 }
 
+/* ---------- storage: one record per design, oldest evicted first ---------- */
+/* a single autosave record could not be trimmed: when the browser ran out of
+   room the whole film stopped saving. each film design now has its own record,
+   a small record holds the order, and a third holds the design being worked on,
+   so space is freed one design at a time. */
+const DB_BUDGET = Math.max(1, window.__DTF_BUDGET || 60 * 1024 * 1024);
+
+function dbDesignKey(id) { return "design:" + id; }
+function designLabel(it) {
+  const place = it.place === "back" ? "ضهر" : "صدر";
+  return (it.sizeName ? it.sizeName + " " : "") + place;
+}
+
+async function dbDesignSize() {
+  try {
+    if (navigator.storage && navigator.storage.estimate) {
+      const e = await navigator.storage.estimate();
+      return { used: e.usage || 0, quota: e.quota || 0 };
+    }
+  } catch (e) {}
+  return null;
+}
+
+/* the payload: the open design (with its two canvases), the film order, and one
+   record per film design whose artwork changed since it was last written */
+async function savePayload() {
+  const filmRec = (await dbGet("film")) || { v: 3, order: [], items: [] };
+  const stored = new Map();
+  for (const it of (filmRec.items || [])) stored.set(it.id, it);
+
+  const order = [], items = [], designs = [];
+  for (const it of S.film) {
+    const old = stored.get(it.id);
+    const changed = !old || old.saveStamp !== it.saveStamp;
+    let blob = null;
+    if (it.kind !== "vector" && it.raster && changed) blob = await canvasBlob(it.raster);
+    const meta = {
+      id: it.id, kind: it.kind, svg: it.svg || null,
+      wCm: it.wCm, hCm: it.hCm, sizeName: it.sizeName, place: it.place,
+      copies: it.copies, pxW: it.pxW, pxH: it.pxH, realCm: it.realCm,
+      sizing: it.sizing, cutNote: it.cutNote || "", thumb: it.thumb,
+      saveStamp: it.saveStamp || 1,
+      bytes: blob ? blob.size : (old ? old.bytes : 0),
+      savedAt: blob ? Date.now() : (old ? old.savedAt : Date.now()),
+    };
+    items.push(meta);
+    order.push(it.id);
+    if (blob) designs.push({ id: it.id, blob, meta });
+  }
+
+  let open = null;
+  if (S.cut) {
+    open = {
+      v: 3, savedAt: Date.now(),
+      mode: S.mode, size: S.size, place: S.place, tol: S.tol, feather: S.feather, innerBg: S.innerBg,
+      svg: S.svg || null, pal: S.pal || null,
+      wCm: S.design ? S.design.wCm : null, hCm: S.design ? S.design.hCm : null,
+      upInfo: S.photoUpInfo || null,
+      cut: await canvasBlob(S.cut),
+      up: S.photoUp ? await canvasBlob(S.photoUp) : null,
+    };
+  }
+  return { filmRec, items, order, designs, open };
+}
+
+/* write everything, freeing the oldest designs first when the budget is tight */
+async function writeWithEviction(payload) {
+  const evicted = [];
+  const openBytes = payload.open ? (payload.open.cut ? payload.open.cut.size : 0) + (payload.open.up ? payload.open.up.size : 0) : 0;
+  let items = payload.items.slice();
+  let designs = payload.designs.slice();
+  const storedSize = new Map();
+  for (const it of (payload.filmRec.items || [])) storedSize.set(it.id, it.bytes || 0);
+
+  const total = () => designs.reduce((s, d) => s + d.blob.size, 0) + openBytes;
+
+  while (total() > DB_BUDGET) {
+    /* oldest first, never the design that is open right now */
+    const cand = items
+      .filter((it) => !payload.designs.some((d) => d.id === it.id))
+      .sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0))[0]
+      || items.slice().sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0))[0];
+    if (!cand) break;
+    const idx = items.findIndex((x) => x.id === cand.id);
+    if (idx < 0) break;
+    items.splice(idx, 1);
+    await dbDel(dbDesignKey(cand.id));
+    evicted.push({ name: designLabel(cand) });
+    if (!items.length) break;
+  }
+
+  const filmRec = { v: 3, savedAt: Date.now(), order: items.map((i) => i.id), items };
+  const keepIds = new Set(items.map((i) => i.id));
+  for (const old of (payload.filmRec.items || [])) {
+    if (!keepIds.has(old.id)) await dbDel(dbDesignKey(old.id));
+  }
+  const wroteFilm = await dbPut("film", filmRec);
+  for (const d of designs) await dbPut(dbDesignKey(d.id), { id: d.id, blob: d.blob, savedAt: d.meta.savedAt });
+  if (payload.open) await dbPut("open", payload.open);
+  return { evicted, ok: wroteFilm !== null };
+}
+
 function saveSoon() {
   if (!saveArmed) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 1500);
 }
+
 async function saveNow() {
-  if (!saveArmed || savingNow) { if (savingNow) saveAgain = true; return; }
+  if (!saveArmed || savingNow || saveBlocked) { if (savingNow) saveAgain = true; return; }
   savingNow = true;
   const note = $("filmSave");
   if (note) note.classList.add("saving");
   try {
     const payload = await savePayload();
-    const wrote = await dbPut("autosave", payload);
+    const res = await writeWithEviction(payload);
     if (note) {
       note.classList.remove("saving");
-      note.textContent = wrote === null
-        ? "الحفظ التلقائي فشل (مساحة المتصفح) — نزّل ملف المشروع"
-        : "الشغل محفوظ تلقائيًا على الجهاز";
+      if (!res.ok) {
+        note.textContent = "مفيش مساحة — نزّل ملف المشروع";
+      } else if (res.evicted.length) {
+        note.textContent = "مسحت أقدم تصميم من الفيلم (" + res.evicted[0].name + ") عشان أفضي مساحة — نزّل ملف المشروع لو عايز تحتفظ بيه";
+      } else {
+        note.textContent = "الشغل محفوظ تلقائيًا على الجهاز";
+      }
+    }
+    if (!res.ok) {
+      saveBlocked = true;
+      toast("مفيش مساحة في المتصفح — وقّفت الحفظ التلقائي. نزّل ملف المشروع عشان متضيّعش الشغل", 9000);
+    } else if (res.evicted.length) {
+      toast("مسحت أقدم تصميم من الفيلم (" + res.evicted[0].name + ") عشان أفضي مساحة — نزّل ملف المشروع لو عايز تحتفظ بيه", 7000);
     }
   } catch (e) {
     if (note) { note.classList.remove("saving"); note.textContent = "الحفظ التلقائي مش شغال في المتصفح ده"; }
@@ -3521,35 +3637,65 @@ async function saveNow() {
   if (saveAgain) { saveAgain = false; saveSoon(); }
 }
 
-async function initRestore() {
-  let data = null;
-  try { data = await dbGet("autosave"); } catch (e) { data = null; }
-  const film = (data && data.film) || [];
-  const has = data && (film.length || data.design);
-  if (!has) { saveArmed = true; return; }
-  const when = new Date(data.savedAt || Date.now());
-  const hh = String(when.getHours()).padStart(2, "0"), mm = String(when.getMinutes()).padStart(2, "0");
-  $("restoreTxt").innerHTML = `فيه شغل محفوظ من آخر مرة: <b class="num">${film.length}</b> تصميم في الفيلم${data.design ? " وتصميم مفتوح" : ""} — آخر حفظ <b class="num">${hh}:${mm}</b>.`;
-  const bar = $("restoreBar");
-  bar.classList.remove("hidden");
-  $("restoreYes").onclick = async () => { bar.classList.add("hidden"); saveArmed = true; await restoreWork(data); };
-  $("restoreNo").onclick = async () => { bar.classList.add("hidden"); await dbDel("autosave"); saveArmed = true; toast("مسحنا الشغل المحفوظ — ابدأ من جديد"); };
+/* the old single record is moved to the per-design shape once, so work saved
+   before this change is not lost */
+async function migrateOldAutosave() {
+  const old = await dbGet("autosave");
+  if (!old) return false;
+  const has = await dbGet("film");
+  if (has) { await dbDel("autosave"); return false; }
+  const when = old.savedAt || Date.now();
+  const items = [], order = [];
+  for (const it of (old.film || [])) {
+    if (it.raster) await dbPut(dbDesignKey(it.id), { id: it.id, blob: it.raster, savedAt: when });
+    const meta = Object.assign({}, it, { raster: null, bytes: it.raster ? it.raster.size : 0, saveStamp: 1, savedAt: when });
+    items.push(meta);
+    order.push(it.id);
+  }
+  if (items.length) await dbPut("film", { v: 3, savedAt: when, order, items });
+  if (old.design) await dbPut("open", Object.assign({ v: 3, savedAt: when }, old.design));
+  await dbDel("autosave");
+  return true;
 }
 
-async function restoreWork(data) {
+async function initRestore() {
+  let filmRec = null, openRec = null;
+  try { await migrateOldAutosave(); } catch (e) {}
+  try { filmRec = await dbGet("film"); } catch (e) { filmRec = null; }
+  try { openRec = await dbGet("open"); } catch (e) { openRec = null; }
+  const items = (filmRec && filmRec.items) || [];
+  const has = (items.length || openRec);
+  if (!has) { saveArmed = true; return; }
+  const when = new Date((openRec && openRec.savedAt) || (filmRec && filmRec.savedAt) || Date.now());
+  const hh = String(when.getHours()).padStart(2, "0"), mm = String(when.getMinutes()).padStart(2, "0");
+  $("restoreTxt").innerHTML = `فيه شغل محفوظ من آخر مرة: <b class="num">${items.length}</b> تصميم في الفيلم${openRec ? " وتصميم مفتوح" : ""} — آخر حفظ <b class="num">${hh}:${mm}</b>.`;
+  const bar = $("restoreBar");
+  bar.classList.remove("hidden");
+  $("restoreYes").onclick = async () => { bar.classList.add("hidden"); saveArmed = true; await restoreWork(filmRec, openRec); };
+  $("restoreNo").onclick = async () => {
+    bar.classList.add("hidden");
+    for (const it of items) await dbDel(dbDesignKey(it.id));
+    await dbDel("film"); await dbDel("open"); await dbDel("autosave");
+    saveArmed = true;
+    toast("مسحنا الشغل المحفوظ — ابدأ من جديد");
+  };
+}
+
+async function restoreWork(filmRec, openRec) {
   try {
     const items = [];
-    for (const r of (data.film || [])) {
+    for (const r of ((filmRec && filmRec.items) || [])) {
       let raster = null;
       if (r.kind !== "vector") {
-        if (!r.raster) continue;
-        try { raster = await blobCanvas(r.raster); } catch (e) { continue; }
+        const rec = await dbGet(dbDesignKey(r.id));
+        if (!rec || !rec.blob) continue;
+        try { raster = await blobCanvas(rec.blob); } catch (e) { continue; }
       }
-      items.push(Object.assign({}, r, { raster, svg: r.svg || null }));
+      items.push(Object.assign({}, r, { raster, svg: r.svg || null, saveStamp: r.saveStamp || 1 }));
     }
     S.film = items;
     refreshFilmViews();
-    const d = data.design;
+    const d = openRec;
     if (d && d.cut) {
       const cut = await blobCanvas(d.cut);
       S.mode = d.mode === "vector" ? "vector" : "photo";
@@ -3639,18 +3785,25 @@ async function exportProject() {
   const idle = btn ? btn.textContent : "";
   if (btn) btn.textContent = "بيجهّز الملف…";
   try {
-    const data = await savePayload();
-    const out = { v: 2, savedAt: data.savedAt, app: "yomachic-dtf-v2", film: [], design: null };
-    for (const f of data.film) {
-      const o = Object.assign({}, f);
-      o.raster = f.raster ? await blobToDataUrl(f.raster) : null;
-      out.film.push(o);
+    const out = { v: 2, savedAt: Date.now(), app: "yomachic-dtf-v2", film: [], design: null };
+    for (const it of S.film) {
+      out.film.push({
+        id: it.id, kind: it.kind, svg: it.svg || null,
+        wCm: it.wCm, hCm: it.hCm, sizeName: it.sizeName, place: it.place,
+        copies: it.copies, pxW: it.pxW, pxH: it.pxH, realCm: it.realCm,
+        sizing: it.sizing, cutNote: it.cutNote || "", thumb: it.thumb,
+        raster: it.kind === "vector" || !it.raster ? null : await blobToDataUrl(await canvasBlob(it.raster)),
+      });
     }
-    if (data.design) {
-      const d = Object.assign({}, data.design);
-      d.cut = d.cut ? await blobToDataUrl(d.cut) : null;
-      d.up = d.up ? await blobToDataUrl(d.up) : null;
-      out.design = d;
+    if (S.cut) {
+      out.design = {
+        mode: S.mode, size: S.size, place: S.place, tol: S.tol, feather: S.feather, innerBg: S.innerBg,
+        svg: S.svg || null, pal: S.pal || null,
+        wCm: S.design ? S.design.wCm : null, hCm: S.design ? S.design.hCm : null,
+        upInfo: S.photoUpInfo || null,
+        cut: await blobToDataUrl(await canvasBlob(S.cut)),
+        up: S.photoUp ? await blobToDataUrl(await canvasBlob(S.photoUp)) : null,
+      };
     }
     const blob = new Blob([JSON.stringify(out)], { type: "application/json" });
     const d = new Date();
@@ -3681,7 +3834,15 @@ async function importProject(file) {
       design.cut = design.cut ? await dataUrlToBlob(design.cut) : null;
       design.up = design.up ? await dataUrlToBlob(design.up) : null;
     }
-    await restoreWork({ film, design });
+    const items = film.map((r) => Object.assign({}, r, { raster: null, bytes: 0, saveStamp: Date.now(), savedAt: Date.now() }));
+    const recs = [];
+    for (const r of film) if (r.raster) recs.push({ id: r.id, blob: r.raster, savedAt: Date.now() });
+    for (const rec of recs) await dbPut(dbDesignKey(rec.id), rec);
+    const filmRec = { v: 3, savedAt: Date.now(), order: items.map((i) => i.id), items };
+    const openRec = design ? Object.assign({ v: 3, savedAt: Date.now() }, design) : null;
+    await dbPut("film", filmRec);
+    if (openRec) await dbPut("open", openRec);
+    await restoreWork(filmRec, openRec);
     saveSoon();
     toast("فتحنا المشروع — راجع التصميم قبل ما تكمل", 4200);
   } catch (e) {
@@ -3714,6 +3875,7 @@ function projWire() {
   wrap.appendChild(inp);
   host.insertAdjacentElement("afterend", wrap);
 }
+
 
 /* ================= wiring ================= */
 function buildSizeSelect() {
