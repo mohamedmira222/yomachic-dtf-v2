@@ -4409,3 +4409,46 @@ if (window.AI_DETAIL_READY === true) aiWire();
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire);
 else wire();
 
+/* ================= which build is this? ================= */
+/* GitHub Pages keeps its own copy of index.html for up to ten minutes, so a
+   plain reload can still land on an older app.js. the page now says which build
+   it is running, and offers the newer one instead of loading it behind the
+   user's back (a reload in the middle of a design would lose work). */
+const DTF_BUILD = "20261222g";
+
+function buildStamp() {
+  if (document.getElementById("dtfBuild")) return;
+  const d = document.createElement("div");
+  d.id = "dtfBuild";
+  d.style.cssText = "position:fixed;inset-inline-start:10px;bottom:8px;z-index:9997;font:600 11px/1.4 system-ui;color:#8a8a8a;background:rgba(255,255,255,.85);border-radius:8px;padding:3px 8px;pointer-events:none;direction:ltr";
+  d.textContent = "build " + DTF_BUILD;
+  document.body.appendChild(d);
+}
+
+function buildUpdateChip(v) {
+  if (document.getElementById("dtfUpdate")) return;
+  const b = document.createElement("button");
+  b.id = "dtfUpdate";
+  b.type = "button";
+  b.style.cssText = "position:fixed;inset-inline-start:10px;bottom:34px;z-index:9998;background:#1f6f5c;color:#fff;border:0;border-radius:12px;padding:9px 12px;font:700 13px system-ui;box-shadow:0 6px 18px rgba(0,0,0,.25);direction:rtl";
+  b.textContent = "فيه نسخة أحدث (" + v + ") — اضغط للتحديث";
+  b.onclick = () => { location.replace(location.pathname + "?u=" + v); };
+  document.body.appendChild(b);
+}
+
+async function checkBuild() {
+  try {
+    const r = await fetch("index.html?cb=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const t = await r.text();
+    const m = t.match(/app\.js\?v=([0-9a-z]+)/i);
+    if (m && m[1] && m[1] !== DTF_BUILD) buildUpdateChip(m[1]);
+  } catch (e) {}
+}
+
+function wireBuild() {
+  buildStamp();
+  setTimeout(checkBuild, 2500);
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wireBuild);
+else wireBuild();
