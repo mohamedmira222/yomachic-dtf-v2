@@ -3530,6 +3530,7 @@ async function savePayload() {
 
   const order = [], items = [], designs = [];
   for (const it of S.film) {
+    if (!it.saveStamp) it.saveStamp = Date.now();
     const old = stored.get(it.id);
     const changed = !old || old.saveStamp !== it.saveStamp;
     let blob = null;
@@ -3767,7 +3768,7 @@ function dataUrlToBlob(u) {
   return fetch(u).then((r) => r.blob());
 }
 
-async function savePayload() {
+async function savePayloadProjectFile() {
   const film = [];
   for (const it of S.film) {
     film.push({
