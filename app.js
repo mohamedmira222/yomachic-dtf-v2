@@ -3865,8 +3865,24 @@ async function importProject(file) {
 function projWire() {
   const host = $("btnManage");
   if (!host || $("btnProjSave")) return;
+  if (!$("projStyle")) {
+    const st = document.createElement("style");
+    st.id = "projStyle";
+    st.textContent = [
+      ".proj-actions{display:inline-flex;gap:6px;margin-inline-start:8px;flex:0 0 auto}",
+      ".proj-actions button{white-space:nowrap}",
+      "@media (max-width:700px){",
+      "  .appbar-in{flex-wrap:wrap;row-gap:8px}",
+      "  .appbar-in .brand{flex:1 1 100%}",
+      "  .appbar-in #btnManage{margin-inline-start:0}",
+      "  .proj-actions{flex:1 1 auto;margin-inline-start:0}",
+      "  .proj-actions button{flex:1 1 0;min-width:0}",
+      "}",
+    ].join("\n");
+    document.head.appendChild(st);
+  }
   const wrap = document.createElement("span");
-  wrap.style.cssText = "display:inline-flex;gap:6px;margin-inline-start:8px";
+  wrap.className = "proj-actions";
   const b1 = document.createElement("button");
   b1.id = "btnProjSave";
   b1.className = "ghost small";
